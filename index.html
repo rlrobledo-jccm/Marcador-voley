@@ -390,7 +390,7 @@ $('fUndo').onclick=undo;
 
 /* ===== Vídeo con marcador ===== */
 const Q={c:{h:540,br:1.2e6},n:{h:720,br:2e6},a:{h:1080,br:4.5e6}};
-const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null,w:null,wq:null,file:'',folder:''};
+const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null};
 const cv=$('camCanvas'), cx=cv.getContext('2d'), vd=$('camVideo');
 const fmtT=ms=>{const t=Math.floor(ms/1000);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':Math.max(0.1,b/1e6).toFixed(b<1e7?1:0)+' MB';
@@ -495,19 +495,25 @@ async function dirOK(ask){
     if(ask)return await cam.dir.requestPermission(o)==='granted'}catch(e){}
   return false;
 }
-async function openWriter(ext){
-  const n=names4file(ext);
-  const sub=await cam.dir.getDirectoryHandle(n.folder,{create:true});
-  let fname=`${n.base}.${ext}`,k=2;
-  while(true){try{await sub.getFileHandle(fname);fname=`${n.base}_${k++}.${ext}`}catch(e){break}}
-  const fh=await sub.getFileHandle(fname,{create:true});
-  cam.w=await fh.createWritable();cam.wq=Promise.resolve();cam.file=fname;cam.folder=n.folder;
+async function saveToFolder(c){
+  try{
+    const sub=await cam.dir.getDirectoryHandle(c.folder,{create:true});
+    let fname=`${c.base}.${c.ext}`,k=2;
+    while(true){try{await sub.getFileHandle(fname);fname=`${c.base}_${k++}.${c.ext}`}catch(e){break}}
+    const fh=await sub.getFileHandle(fname,{create:true});
+    const w=await fh.createWritable();await w.write(c.blob);await w.close();
+    c.saved=true;c.where=`${c.folder}/${fname}`;c.blob=null;
+    toast(`${c.label} guardado en «${cam.dir.name}»`);renderClips();return true;
+  }catch(e){toast(`No se pudo guardar en la carpeta (${e&&e.name||'error'}).`);return false}
+}
+async function pickDir(){
+  try{const h=await window.showDirectoryPicker({id:'voley',mode:'readwrite',startIn:'videos'});cam.dir=h;try{await idb('readwrite',st=>st.put(h,'dir'))}catch(e){}dirUI();return true}
+  catch(e){if(e&&e.name!=='AbortError')toast('No se pudo usar esa carpeta.');return false}
 }
 $('camDir').onclick=async()=>{
   if(cam.rec)return;
-  try{const h=await window.showDirectoryPicker({id:'voley',mode:'readwrite',startIn:'videos'});cam.dir=h;await idb('readwrite',st=>st.put(h,'dir'));toast(`Los vídeos se guardarán en «${h.name}»`)}
-  catch(e){if(e&&e.name!=='AbortError')toast('No se pudo usar esa carpeta.')}
-  dirUI();
+  if(await pickDir()){toast(`Los vídeos se guardarán en «${cam.dir.name}»`);
+    for(const c of cam.clips)if(!c.saved&&c.blob&&await dirOK(false))await saveToFolder(c)}
 };
 function pickMime(){
   if(!window.MediaRecorder)return null;
@@ -528,28 +534,20 @@ async function startRec2(fromClick){
   cam.chunks=[];cam.bytes=0;cam.setsAt=S.sets.length;
   cam.label=$('camSplit').checked?`Set ${S.sets.length+1}`:`Vídeo ${cam.clips.length+1}`;
   const ext0=(mime||'').includes('mp4')?'mp4':'webm', nm0=names4file(ext0);
-  cam.w=null;
-  if(await dirOK(fromClick)){try{await openWriter(ext0)}catch(e){cam.w=null;toast('No se pudo escribir en la carpeta. Se guardará en memoria.')}}
+  if(fromClick&&cam.dir)await dirOK(true);
   cam.t0=Date.now();
-  const w=cam.w;let wbad=false;
-  rec.ondataavailable=e=>{if(e.data&&e.data.size){cam.chunks.push(e.data);cam.bytes+=e.data.size;
-    if(w&&!wbad)cam.wq=cam.wq.then(()=>w.write(e.data)).catch(()=>{wbad=true})}};
-  const label=cam.label,file=cam.file,folder=cam.folder;
-  void nm0;
+  rec.ondataavailable=e=>{if(e.data&&e.data.size){cam.chunks.push(e.data);cam.bytes+=e.data.size}};
+  const label=cam.label;
   rec.onstop=async()=>{
     const type=(rec.mimeType||mime||'video/webm').split(';')[0];
     const dur=Date.now()-cam.t0, ext=type.includes('mp4')?'mp4':'webm';
     const blob=new Blob(cam.chunks,{type});cam.chunks=[];
-    let saved=false;
-    if(w){try{await cam.wq;if(!wbad){await w.close();saved=true}else{try{await w.abort()}catch(e){}}}catch(e){}}
-    cam.w=null;
-    if(blob.size){
-      cam.clips.push(saved?{blob:null,saved:true,where:`${folder}/${file}`,label,dur,size:blob.size,type}
-                          :{blob,fname:`${nm0.base}.${ext}`,label,dur,size:blob.size,type});
-      if(saved)toast(`${label} guardado en la carpeta`);
-      else if(w)toast('No se pudo guardar en la carpeta. Usa Guardar.');
-    }
     cam.rec=null;cs.getVideoTracks().forEach(t=>t.stop());
+    if(blob.size){
+      const c={blob,base:nm0.base,folder:nm0.folder,ext,label,dur,size:blob.size,type};
+      cam.clips.push(c);renderClips();
+      if(cam.dir&&await dirOK(false))await saveToFolder(c);
+    }
     renderClips();recBtnUI();
     if(cam.restart){cam.restart=false;if(cam.open&&!S.done)startRec(false)}
   };
@@ -568,14 +566,21 @@ $('clips').addEventListener('click',async e=>{
   const sb=e.target.closest('[data-s]'),db=e.target.closest('[data-d]');
   if(db){cam.clips.splice(+db.dataset.d,1);renderClips();return}
   if(!sb)return;
-  const c=cam.clips[+sb.dataset.s];
-  const file=new File([c.blob],c.fname,{type:c.type});
+  const c=cam.clips[+sb.dataset.s];if(!c||!c.blob)return;
+  if(hasDirAPI){
+    if(!cam.dir&&!(await pickDir()))return;
+    if(await dirOK(true)){if(await saveToFolder(c))return}
+    else toast('Sin permiso para la carpeta. Pulsa la carpeta y elígela otra vez.');
+  }
+  const fname=`${c.base}.${c.ext}`, file=new File([c.blob],fname,{type:c.type});
+  if(window.self!==window.top){toast('Desde aquí no se puede guardar. Usa la versión de GitHub.');return}
   try{
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:c.label});return}
   }catch(err){if(err&&err.name==='AbortError')return}
   const url=URL.createObjectURL(c.blob),a=document.createElement('a');
-  a.href=url;a.download=c.fname;document.body.appendChild(a);a.click();a.remove();
+  a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast('Descargado en la carpeta de descargas.');
 });
 async function openCam(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('La cámara no está disponible aquí. Usa la versión de GitHub.');return}
