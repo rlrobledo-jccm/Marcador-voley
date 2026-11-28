@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Marcador de vóley</title>
+<meta name="description" content="Marcador sencillo de vóley para llevar sets y puntos desde el móvil.">
+<meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vóley">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: marcador de pabellón, directo y legible a distancia
+   IDEA: el marcador electrónico de la grada, dos mitades de pista
+   PICTURE: los dos números gigantes, cada mitad es un botón
+   COLOUR and TYPE: amarillo balón y azul pista, Archivo ancho para cifras
+   LAYOUT: barra de set arriba, dos mitades, controles abajo */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0b1020);--ink:light-dark(#0b1a3a,#eef2ff);--mut:light-dark(#5b6685,#9aa6c7);--card:light-dark(#fff,#151c33);--a:#1f4fd8;--b:#f5b800;--aInk:#fff;--bInk:#1a1400;--line:light-dark(#dde1ea,#26304d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);height:100vh;height:100dvh;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 Archivo,system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip;user-select:none;-webkit-user-select:none}
+.top{padding-top:max(12px,env(safe-area-inset-top))!important;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 8px}
+.top h1{margin:0;font:800 22px/1 Archivo;font-stretch:112%}
+.hist{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.chip{font:600 13px/1 Archivo;padding:6px 8px;border-radius:8px;background:var(--card);border:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip b{font-weight:800}
+.court{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:0 6px;min-height:0}
+.side{position:relative;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 8px 10px;cursor:pointer;overflow:hidden;min-height:0;transition:transform .08s}
+.side:active{transform:scale(.985)}
+.side::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.18),transparent 45%,rgba(0,0,0,.12));pointer-events:none}
+.name{width:100%;text-align:center;font:800 19px/1.2 Archivo;background:transparent;border:0;color:inherit;padding:6px;border-radius:8px;position:relative;z-index:1}
+.name:focus{outline:2px solid currentColor;background:rgba(255,255,255,.15)}
+.dots{display:flex;gap:6px;margin-top:4px;position:relative;z-index:1}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;opacity:.55}
+.dot.on{background:currentColor;opacity:1}
+.pts{font:800 clamp(56px,min(30vw,24dvh),220px)/1 Archivo;font-stretch:112%;font-variant-numeric:tabular-nums;position:relative;z-index:1;letter-spacing:-.02em}
+.pts.pop{animation:pop .25s ease-out}
+@keyframes pop{0%{transform:scale(1.12)}100%{transform:scale(1)}}
+.serve{font:600 13px/1 Archivo;padding:5px 9px;border-radius:99px;background:rgba(0,0,0,.18);visibility:hidden;position:relative;z-index:1;white-space:nowrap}
+.serve.on{visibility:visible}
+.minus{position:relative;z-index:1;width:52px;height:44px;border-radius:12px;border:2px solid currentColor;background:transparent;color:inherit;font:800 24px/1 Archivo;cursor:pointer;margin-top:6px}
+.shirt{position:absolute;top:6px;right:6px;z-index:2;min-height:36px;padding:0 10px;border-radius:99px;border:2px solid currentColor;background:rgba(255,255,255,.15);color:inherit;font:600 12px/1 Archivo;cursor:pointer;display:flex;align-items:center;gap:6px}
+.shirt svg{width:16px;height:16px;fill:currentColor}
+.sw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:4px 0 16px}
+.sw button{aspect-ratio:1;border-radius:12px;border:2px solid var(--line);cursor:pointer;min-height:44px}
+.sw button.sel{outline:3px solid var(--ink);outline-offset:2px}
+.custom{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px;color:var(--mut);font-size:14px}
+.custom input{width:56px;height:40px;border:0;background:none;padding:0}
+.tag{position:absolute;top:8px;left:10px;font:600 12px/1 Archivo;opacity:.8;z-index:1}
+.bar{text-align:center;padding:10px 12px 4px;color:var(--mut);font-size:14px;min-height:30px}
+.bar strong{color:var(--ink)}
+.ctrl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 10px max(12px,env(safe-area-inset-bottom))}
+.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px/1.1 Archivo;cursor:pointer;padding:6px 4px}
+.btn:focus-visible,.minus:focus-visible{outline:3px solid #ff5a36;outline-offset:2px}
+.fs{min-height:40px;padding:0 10px;display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.btn:disabled{opacity:.4}
+.modal{position:fixed;inset:0;background:rgba(5,10,25,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+.modal.show{display:flex}
+.box{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;width:min(420px,100%);text-align:center}
+.box h2{margin:0 0 6px;font:800 30px/1.05 Archivo;font-stretch:112%;text-wrap:balance}
+.box p{margin:0 0 16px;color:var(--mut)}
+.box .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:12px}
+.box .btn{flex:1 1 120px}
+.box .btn.pri{background:var(--a);color:#fff;border-color:var(--a)}
+.box .btn.sel{outline:3px solid var(--a)}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+/* modo marcador: solo la pista */
+.big .top,.big .bar,.big .ctrl,.big .tag{display:none}
+.big .court{padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 6px max(6px,env(safe-area-inset-left));gap:6px}
+.big .pts{font-size:clamp(64px,min(36vw,52dvh),340px)}
+.float{display:none;position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;gap:6px;align-items:center;background:rgba(10,15,30,.78);color:#fff;border-radius:99px;padding:5px 6px 5px 14px;font:600 13px/1 Archivo;white-space:nowrap}
+.big .float{display:flex}
+.float button{min-height:40px;min-width:44px;border-radius:99px;border:0;background:rgba(255,255,255,.16);color:#fff;font:600 13px/1 Archivo;padding:0 12px;cursor:pointer}
+.big .minus{margin-bottom:52px}
+@media(max-width:560px){.shT{display:none}.shirt{padding:0 9px}.tag{display:none}.name{padding-inline:40px}}
+@media(max-height:520px){.top{padding:6px 12px 4px}.top h1{font-size:18px}.chip{padding:4px 6px}.bar{padding:4px 10px 2px;min-height:0;font-size:13px}.ctrl{padding:4px 8px max(6px,env(safe-area-inset-bottom))}.ctrl .btn{min-height:40px}.name{font-size:16px;padding:2px}.tag{display:none}.minus{height:38px;margin-top:2px}.side{padding:6px 8px}.big .minus{margin-bottom:0}.big .float{bottom:6px}}
+@media(prefers-reduced-motion:reduce){.pts.pop{animation:none}.side{transition:none}}
+@media(min-width:700px){.court{gap:10px;padding:0 12px}.top{padding:16px 20px 10px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div style="display:flex;align-items:center;gap:8px"><h1>Vóley</h1><button class="btn fs" id="fs" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Modo marcador</span></button></div>
+  <div class="hist" id="hist"></div>
+</header>
+
+<main class="court" id="court"></main>
+
+<div class="bar" id="bar"></div>
+
+<nav class="ctrl">
+  <button class="btn" id="undo">↶ Deshacer</button>
+  <button class="btn" id="swap">⇄ Cambiar lados</button>
+  <button class="btn" id="srv">Saque</button>
+  <button class="btn" id="new">Nuevo partido</button>
+</nav>
+
+<div class="modal" id="mNew" role="dialog" aria-modal="true" aria-labelledby="mNewT">
+  <div class="box">
+    <h2 id="mNewT">Nuevo partido</h2>
+    <p>Elige el formato. Se borra el marcador actual.</p>
+    <div class="row">
+      <button class="btn fmt" data-best="5">Al mejor de 5</button>
+      <button class="btn fmt" data-best="3">Al mejor de 3</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="cancel">Cancelar</button>
+      <button class="btn pri" id="ok">Empezar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mWin" role="dialog" aria-modal="true" aria-labelledby="mWinT">
+  <div class="box">
+    <h2 id="mWinT"></h2>
+    <p id="mWinP"></p>
+    <div class="row">
+      <button class="btn" id="winUndo">Deshacer último punto</button>
+      <button class="btn pri" id="winNew">Nuevo partido</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mCol" role="dialog" aria-modal="true" aria-labelledby="mColT">
+  <div class="box">
+    <h2 id="mColT"></h2>
+    <p>Elige el color de la camiseta.</p>
+    <div class="sw" id="sw"></div>
+    <label class="custom">Otro color <input type="color" id="colIn"></label>
+    <div class="row"><button class="btn pri" id="colOk">Hecho</button></div>
+  </div>
+</div>
+
+<div class="float" id="float"><span id="fInfo"></span><button id="fUndo" aria-label="Deshacer">↶</button><button id="fExit">Salir</button></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KEY='voley-marcador-v1';
+const fresh=(best=5,names=['Local','Visitante'],colors=['#1f4fd8','#f5b800'])=>({best,names,colors,sets:[],cur:[0,0],serve:0,swapped:false,done:false});
+let S=fresh(), past=[];
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.S){S=d.S;past=d.past||[]}}catch(e){}
+if(!S.colors)S.colors=['#1f4fd8','#f5b800'];
+const PAL=['#d7263d','#f46036','#f5b800','#2e9e4f','#0f7b6c','#1f4fd8','#0b1a3a','#6a3cbc','#111111','#f2f2f2'];
+const PALN={'#d7263d':'Rojo','#f46036':'Naranja','#f5b800':'Amarillo','#2e9e4f':'Verde','#0f7b6c':'Turquesa','#1f4fd8':'Azul','#0b1a3a':'Marino','#6a3cbc':'Morado','#111111':'Negro','#f2f2f2':'Blanco'};
+const ink=h=>{const n=parseInt(h.slice(1),16),c=[n>>16&255,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.4?'#141414':'#ffffff'};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({S,past:past.slice(-200)}))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const need=()=>Math.ceil(S.best/2);
+const won=i=>S.sets.filter(s=>s[i]>s[1-i]).length;
+const target=()=>S.sets.length===S.best-1?15:25;
+let lastPop=-1, tt;
+
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),2200)}
+function snap(){past.push(JSON.stringify(S))}
+
+function point(i){
+  if(S.done)return;
+  snap();
+  S.cur[i]++; S.serve=i; lastPop=i;
+  const a=S.cur[i], b=S.cur[1-i];
+  if(a>=target()&&a-b>=2){
+    S.sets.push([...S.cur]);
+    const n=S.sets.length;
+    if(won(i)>=need()){S.done=true}
+    else{S.cur=[0,0];toast(`Set ${n} para ${S.names[i]} (${a}-${b})`)}
+  }
+  save();render();
+}
+function minus(i){
+  if(S.done||S.cur[i]===0)return;
+  snap();S.cur[i]--;save();render();
+}
+function undo(){
+  if(!past.length)return;
+  S=JSON.parse(past.pop());lastPop=-1;save();render();
+}
+
+function render(){
+  const order=S.swapped?[1,0]:[0,1];
+  $('court').innerHTML=order.map((i,pos)=>`
+    <section class="side" data-i="${i}" style="background:${esc(S.colors[i])};color:${ink(S.colors[i])}${S.colors[i]==='#f2f2f2'?';box-shadow:inset 0 0 0 2px #c9ccd3':''}" aria-label="Sumar punto a ${esc(S.names[i])}">
+      <span class="tag">${pos===0?'Izquierda':'Derecha'}</span>
+      <button class="shirt" data-i="${i}" aria-label="Color de camiseta de ${esc(S.names[i])}"><svg viewBox="0 0 24 24"><path d="M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-.5 1.7-2 3-4 3S8.5 4.7 8 3z"/></svg><span class="shT">Color</span></button>
+      <div style="width:100%;display:flex;flex-direction:column;align-items:center;padding-top:10px">
+        <input class="name" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" aria-label="Nombre del equipo">
+        <div class="dots" aria-label="Sets ganados: ${won(i)}">${Array.from({length:need()},(_,k)=>`<span class="dot${k<won(i)?' on':''}"></span>`).join('')}</div>
+      </div>
+      <div class="pts${lastPop===i?' pop':''}">${S.done?won(i):S.cur[i]}</div>
+      <div style="display:flex;flex-direction:column;align-items:center">
+        <span class="serve${S.serve===i&&!S.done?' on':''}">● Saca</span>
+        <button class="minus" data-i="${i}" aria-label="Restar punto">−</button>
+      </div>
+    </section>`).join('');
+  lastPop=-1;
+
+  $('hist').innerHTML=S.sets.map((s,k)=>`<span class="chip">S${k+1} <b>${s[0]}</b>-<b>${s[1]}</b></span>`).join('');
+
+  const n=S.sets.length+1, a=S.cur[0], b=S.cur[1], t=target();
+  let msg;
+  if(S.done){msg=`<strong>Partido terminado</strong> · ${won(0)}-${won(1)} en sets`}
+  else{
+    msg=`<strong>Set ${n}</strong> · a ${t} puntos${n===S.best?' (desempate)':''} · Sets ${won(0)}-${won(1)}`;
+    const lead=a>b?0:b>a?1:-1;
+    if(lead>=0){
+      const hi=Math.max(a,b), lo=Math.min(a,b);
+      if(hi>=t-1&&hi-lo>=1){
+        const matchPt=won(lead)===need()-1;
+        msg+=` · <strong>${matchPt?'Bola de partido':'Bola de set'}</strong> ${esc(S.names[lead])}`;
+      }
+    }
+    if(n===S.best&&Math.max(a,b)===8&&Math.min(a,b)<8&&!S.swappedAt8){msg+=' · Cambio de campo a 8'}
+  }
+  $('bar').innerHTML=msg;
+  $('undo').disabled=!past.length;$('fUndo').disabled=!past.length;
+  $('fInfo').textContent=S.done?`Final ${won(0)}-${won(1)}`:`Set ${S.sets.length+1} · ${won(0)}-${won(1)}`;
+
+  const m=$('mWin');
+  if(S.done){
+    const w=won(0)>won(1)?0:1;
+    $('mWinT').textContent=`¡Gana ${S.names[w]}!`;
+    $('mWinP').textContent=`${won(w)}-${won(1-w)} en sets · `+S.sets.map(s=>`${s[0]}-${s[1]}`).join(', ');
+    m.classList.add('show');
+  } else m.classList.remove('show');
+}
+
+$('court').addEventListener('click',e=>{
+  const sh=e.target.closest('.shirt'); if(sh){openCol(+sh.dataset.i);return}
+  const mi=e.target.closest('.minus'); if(mi){minus(+mi.dataset.i);return}
+  if(e.target.closest('.name'))return;
+  const s=e.target.closest('.side'); if(s)point(+s.dataset.i);
+});
+$('court').addEventListener('change',e=>{
+  const n=e.target.closest('.name'); if(!n)return;
+  S.names[+n.dataset.i]=n.value.trim()||(n.dataset.i==='0'?'Local':'Visitante');save();render();
+});
+$('court').addEventListener('keydown',e=>{if(e.target.closest('.name')&&e.key==='Enter')e.target.blur()});
+$('undo').onclick=undo;
+$('swap').onclick=()=>{snap();S.swapped=!S.swapped;save();render()};
+$('srv').onclick=()=>{snap();S.serve=1-S.serve;save();render()};
+
+let pick=S.best;
+const mark=()=>document.querySelectorAll('.fmt').forEach(b=>b.classList.toggle('sel',+b.dataset.best===pick));
+$('new').onclick=()=>{pick=S.best;mark();$('mNew').classList.add('show')};
+document.querySelectorAll('.fmt').forEach(b=>b.onclick=()=>{pick=+b.dataset.best;mark()});
+$('cancel').onclick=()=>$('mNew').classList.remove('show');
+$('ok').onclick=()=>{S=fresh(pick,S.names,S.colors);past=[];save();$('mNew').classList.remove('show');render()};
+$('winNew').onclick=()=>{pick=S.best;mark();$('mWin').classList.remove('show');$('mNew').classList.add('show')};
+$('winUndo').onclick=undo;
+
+let colI=0;
+function drawSw(){const c=S.colors[colI];$('sw').innerHTML=PAL.map(p=>`<button data-c="${p}" class="${p===c?'sel':''}" style="background:${p}" aria-label="${PALN[p]}"></button>`).join('');$('colIn').value=c}
+function setCol(c){S.colors[colI]=c;save();render();drawSw()}
+function openCol(i){colI=i;$('mColT').textContent=`Camiseta de ${S.names[i]}`;drawSw();$('mCol').classList.add('show')}
+$('sw').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCol(b.dataset.c)});
+$('colIn').addEventListener('input',e=>setCol(e.target.value));
+$('colOk').onclick=()=>$('mCol').classList.remove('show');
+$('mCol').addEventListener('click',e=>{if(e.target.id==='mCol')$('mCol').classList.remove('show')});
+
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function bigOn(){
+  document.body.classList.add('big');
+  const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;
+  if(f){try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+  render();
+}
+function bigOff(){
+  document.body.classList.remove('big');
+  if(fsEl()){try{const p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+}
+$('fs').onclick=bigOn;
+$('fExit').onclick=bigOff;
+$('fUndo').onclick=undo;
+render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
