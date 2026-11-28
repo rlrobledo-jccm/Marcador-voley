@@ -13,6 +13,7 @@ Marcador sencillo para llevar el tanteo de un partido de voleibol desde el móvi
 - **Modo marcador**: oculta todo menos los puntos.
 - **Vídeo con marcador**: graba con la cámara del móvil y mete el marcador encima de la imagen, como en la tele. Mientras grabas sumas los puntos con dos botones grandes.
   - Tres calidades: Compacto (540p, ≈9 MB/min), Normal (720p, ≈15 MB/min) y Alta (1080p, ≈34 MB/min).
+  - **Zoom** pellizcando la imagen con dos dedos o con la barra (doble toque para volver a 1×). Usa el zoom de la cámara si el móvil lo permite; si no, zoom digital.
   - Opción **Un vídeo por set**: corta el vídeo al acabar cada set para que los archivos sean más manejables.
   - **Guardar** abre el menú de compartir del móvil (en iPhone, «Guardar vídeo» lo manda a Fotos).
 - Guarda el partido en el móvil: si cierras la página, sigue donde estaba.

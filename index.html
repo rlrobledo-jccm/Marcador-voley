@@ -112,6 +112,10 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .camsub{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
 .camsub select{min-height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font:600 14px Archivo,system-ui,sans-serif;padding:0 8px;max-width:100%}
 .camsub select option{color:#000}
+.zoom{display:flex;align-items:center;gap:8px;width:100%;font:600 14px/1 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.zoom input{flex:1;height:44px;accent-color:#fff}
+.zoom span{min-width:42px;text-align:end}
+.camv canvas{touch-action:none}
 .chk{display:flex;align-items:center;gap:6px;font-size:14px;min-height:44px;padding:0 6px}
 .chk input{width:20px;height:20px}
 .clips{display:grid;gap:6px;max-height:28vh;overflow-y:auto}
@@ -208,6 +212,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
       <button class="rec" id="recBtn" aria-label="Grabar"><i></i></button>
       <button class="plus" id="plus1"></button>
     </div>
+    <label class="zoom"><span style="min-width:0;text-align:start">Zoom</span><input type="range" id="zoomR" min="1" max="4" step="0.1" value="1" aria-label="Zoom"><span id="zoomV">1.0×</span></label>
     <div class="camsub">
       <button class="cbtn" id="camUndo">↶ Deshacer</button>
       <button class="cbtn" id="camSrv">Saque</button>
@@ -381,7 +386,7 @@ $('fUndo').onclick=undo;
 
 /* ===== Vídeo con marcador ===== */
 const Q={c:{h:540,br:1.2e6},n:{h:720,br:2e6},a:{h:1080,br:4.5e6}};
-const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0};
+const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null};
 const cv=$('camCanvas'), cx=cv.getContext('2d'), vd=$('camVideo');
 const fmtT=ms=>{const t=Math.floor(ms/1000);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':Math.max(0.1,b/1e6).toFixed(b<1e7?1:0)+' MB';
@@ -398,11 +403,14 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function stopStream(){if(cam.stream){cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null}}
 async function startStream(){
   stopStream();
-  const q=Q[cam.q], v={facingMode:{ideal:cam.facing},width:{ideal:Math.round(q.h*16/9)},height:{ideal:q.h},frameRate:{ideal:30,max:30}};
+  const q=Q[cam.q], v={facingMode:{ideal:cam.facing},width:{ideal:Math.round(Math.max(q.h,1080)*16/9)},height:{ideal:Math.max(q.h,1080)},frameRate:{ideal:30,max:30}};
   let st;
   try{st=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}
   catch(e){st=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
   cam.stream=st;vd.srcObject=st;try{await vd.play()}catch(e){}
+  cam.hw=null;cam.zoom=1;
+  try{const t=st.getVideoTracks()[0],c=t.getCapabilities&&t.getCapabilities();if(c&&c.zoom&&c.zoom.max>c.zoom.min){cam.hw={t,min:c.zoom.min,max:c.zoom.max}}}catch(e){}
+  zoomUI();
 }
 function sizeCanvas(){
   const vw=vd.videoWidth,vh=vd.videoHeight;if(!vw||!vh)return false;
@@ -447,8 +455,9 @@ function frame(){
     if(!cam.rec)sizeCanvas();
     const W=cv.width,H=cv.height,vw=vd.videoWidth,vh=vd.videoHeight;
     if(W&&H&&vw&&vh){
-      const k=Math.max(W/vw,H/vh),dw=vw*k,dh=vh*k;
-      cx.drawImage(vd,(W-dw)/2,(H-dh)/2,dw,dh);
+      const z=cam.hw?1:cam.zoom,sw=vw/z,sh=vh/z,sx=(vw-sw)/2,sy=(vh-sh)/2;
+      const k=Math.max(W/sw,H/sh),dw=sw*k,dh=sh*k;
+      cx.drawImage(vd,sx,sy,sw,sh,(W-dw)/2,(H-dh)/2,dw,dh);
       drawBug(W,H);
     }
   }
@@ -527,6 +536,20 @@ function closeCam(){
   try{cam.lock&&cam.lock.release()}catch(e){}cam.lock=null;
   $('cam').classList.remove('show');
 }
+function zoomMax(){return cam.hw?Math.min(cam.hw.max/cam.hw.min,10):4}
+function zoomUI(){const zr=$('zoomR');zr.max=zoomMax().toFixed(1);zr.value=cam.zoom;$('zoomV').textContent=cam.zoom.toFixed(1)+'×'}
+let zPend=null;
+function setZoom(z){
+  cam.zoom=Math.min(zoomMax(),Math.max(1,Math.round(z*10)/10));zoomUI();
+  if(cam.hw&&!zPend){zPend=setTimeout(()=>{zPend=null;try{cam.hw.t.applyConstraints({advanced:[{zoom:cam.hw.min*cam.zoom}]}).catch(()=>{})}catch(e){}},60)}
+}
+$('zoomR').addEventListener('input',e=>setZoom(+e.target.value));
+let pinch=null;
+const tdist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+cv.addEventListener('touchstart',e=>{if(e.touches.length===2){pinch={d:tdist(e.touches),z:cam.zoom};e.preventDefault()}},{passive:false});
+cv.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){setZoom(pinch.z*tdist(e.touches)/pinch.d);e.preventDefault()}},{passive:false});
+cv.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
+cv.addEventListener('dblclick',()=>setZoom(1));
 $('vid').onclick=openCam;
 $('camClose').onclick=closeCam;
 $('recBtn').onclick=()=>{if(cam.rec){cam.restart=false;stopRec()}else startRec()};
