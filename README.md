@@ -11,6 +11,10 @@ Marcador sencillo para llevar el tanteo de un partido de voleibol desde el móvi
 - Indicador de saque, cambio de lados y **Deshacer** sin límite.
 - Al empezar cada partido pide los nombres y el color de camiseta de cada equipo (también se pueden cambiar durante el partido).
 - **Modo marcador**: oculta todo menos los puntos.
+- **Vídeo con marcador**: graba con la cámara del móvil y mete el marcador encima de la imagen, como en la tele. Mientras grabas sumas los puntos con dos botones grandes.
+  - Tres calidades: Compacto (540p, ≈9 MB/min), Normal (720p, ≈15 MB/min) y Alta (1080p, ≈34 MB/min).
+  - Opción **Un vídeo por set**: corta el vídeo al acabar cada set para que los archivos sean más manejables.
+  - **Guardar** abre el menú de compartir del móvil (en iPhone, «Guardar vídeo» lo manda a Fotos).
 - Guarda el partido en el móvil: si cierras la página, sigue donde estaba.
 - Funciona sin conexión una vez abierta (útil en pabellones sin cobertura).
 
@@ -24,6 +28,9 @@ Marcador sencillo para llevar el tanteo de un partido de voleibol desde el móvi
 ## Instalarlo en el móvil (pantalla completa)
 
 Abre la dirección anterior en el móvil y:
+
+> La cámara solo funciona desde esta dirección (https), no dentro de la app de Claude.
+
 
 - **iPhone (Safari):** botón Compartir → **Añadir a pantalla de inicio**.
 - **Android (Chrome):** menú ⋮ → **Instalar aplicación** o **Añadir a pantalla de inicio**.

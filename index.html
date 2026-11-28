@@ -91,13 +91,51 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .big .minus{margin-bottom:52px}
 @media(max-width:560px){.shT{display:none}.shirt{padding:0 9px}.tag{display:none}.name{padding-inline:4px;margin-top:26px}.name.l{font-size:15px}.name.xl{font-size:13px}}
 @media(max-height:520px){.top{padding:6px 12px 4px}.top h1{font-size:18px}.chip{padding:4px 6px}.bar{padding:4px 10px 2px;min-height:0;font-size:13px}.ctrl{padding:4px 8px max(6px,env(safe-area-inset-bottom))}.ctrl .btn{min-height:40px}.name{font-size:16px;padding:2px}.tag{display:none}.minus{height:38px;margin-top:2px}.side{padding:6px 8px}.big .minus{margin-bottom:0}.big .float{bottom:6px}}
+/* grabación */
+#cam{position:fixed;inset:0;background:#000;color:#fff;z-index:20;display:none;flex-direction:column}
+#cam.show{display:flex}
+.camv{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding-top:env(safe-area-inset-top)}
+.camv canvas{width:100%;height:100%;object-fit:contain;display:block}
+#camVideo{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.camtop{position:absolute;top:max(8px,env(safe-area-inset-top));right:8px;left:40%;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;z-index:2}
+.cbtn{min-height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font:600 14px/1 Archivo,system-ui,sans-serif;padding:0 12px;cursor:pointer;white-space:nowrap}
+.cbtn:disabled{opacity:.35}
+.recinfo{background:rgba(0,0,0,.6);border-radius:99px;padding:8px 12px;font:600 13px/1 Archivo,system-ui,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.recinfo.on{background:#e5243b}
+.camside{padding:8px max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px}
+.camctl{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.plus{min-height:64px;border-radius:14px;border:0;font:800 17px/1.1 Archivo,system-ui,sans-serif;cursor:pointer;padding:6px;overflow:hidden;text-overflow:ellipsis}
+.plus b{display:block;font-size:26px}
+.rec{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;justify-self:center}
+.rec i{display:block;width:52px;height:52px;border-radius:50%;background:#e5243b;transition:all .2s}
+.rec.on i{width:26px;height:26px;border-radius:6px}
+.camsub{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+.camsub select{min-height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font:600 14px Archivo,system-ui,sans-serif;padding:0 8px;max-width:100%}
+.camsub select option{color:#000}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;min-height:44px;padding:0 6px}
+.chk input{width:20px;height:20px}
+.clips{display:grid;gap:6px;max-height:28vh;overflow-y:auto}
+.clip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:12px;padding:6px 6px 6px 12px;font-size:14px}
+.clip span{flex:1;font-variant-numeric:tabular-nums}
+.clip .cbtn{min-height:40px}
+.clip .cbtn.save{background:#fff;color:#000}
+.cnote{font-size:12px;color:rgba(255,255,255,.65);text-align:center;margin:0}
+@media(orientation:landscape) and (max-height:600px){
+  #cam{flex-direction:row}
+  .camside{width:240px;flex:none;justify-content:flex-start;overflow-y:auto;padding-top:max(8px,env(safe-area-inset-top));gap:6px}
+  .camctl{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'a r' 'b r'}
+  #plus0{grid-area:a}#plus1{grid-area:b}.rec{grid-area:r;width:62px;height:62px}.rec i{width:44px;height:44px}.rec.on i{width:22px;height:22px}
+  .plus{min-height:50px;font-size:15px}.plus b{font-size:20px}
+  .camsub .cbtn,.camsub select{min-height:40px}.chk{min-height:36px}.cnote{display:none}
+  .clips{max-height:none}
+}
 @media(prefers-reduced-motion:reduce){.pts.pop{animation:none}.side{transition:none}}
 @media(min-width:700px){.court{gap:10px;padding:0 12px}.top{padding:16px 20px 10px}}
 </style>
 </head>
 <body>
 <header class="top">
-  <div style="display:flex;align-items:center;gap:8px"><h1>Vóley</h1><button class="btn fs" id="fs" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Modo marcador</span></button></div>
+  <div style="display:flex;align-items:center;gap:8px"><h1>Vóley</h1><button class="btn fs" id="fs" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Marcador</span></button><button class="btn fs" id="vid" aria-label="Grabar vídeo"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="7" fill="#e5243b"/></svg><span>Vídeo</span></button></div>
   <div class="hist" id="hist"></div>
 </header>
 
@@ -153,6 +191,37 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 </div>
 
 <div class="float" id="float"><span id="fInfo"></span><button id="fUndo" aria-label="Deshacer">↶</button><button id="fExit">Salir</button></div>
+
+<div id="cam" role="dialog" aria-modal="true" aria-label="Grabar vídeo">
+  <div class="camv">
+    <canvas id="camCanvas"></canvas>
+    <video id="camVideo" playsinline muted autoplay></video>
+    <div class="camtop">
+      <span class="recinfo" id="recInfo"></span>
+      <button class="cbtn" id="camFlip">Girar</button>
+      <button class="cbtn" id="camClose">✕ Cerrar</button>
+    </div>
+  </div>
+  <div class="camside">
+    <div class="camctl">
+      <button class="plus" id="plus0"></button>
+      <button class="rec" id="recBtn" aria-label="Grabar"><i></i></button>
+      <button class="plus" id="plus1"></button>
+    </div>
+    <div class="camsub">
+      <button class="cbtn" id="camUndo">↶ Deshacer</button>
+      <button class="cbtn" id="camSrv">Saque</button>
+      <select id="camQ" aria-label="Calidad del vídeo">
+        <option value="c">Compacto · 540p · ≈9 MB/min</option>
+        <option value="n" selected>Normal · 720p · ≈15 MB/min</option>
+        <option value="a">Alta · 1080p · ≈34 MB/min</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="camSplit" checked> Un vídeo por set</label>
+    </div>
+    <div class="clips" id="clips"></div>
+    <p class="cnote" id="cnote">Graba con el móvil en horizontal. Mantén la app abierta mientras graba.</p>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
@@ -235,6 +304,7 @@ function render(){
     if(n===S.best&&Math.max(a,b)===8&&Math.min(a,b)<8&&!S.swappedAt8){msg+=' · Cambio de campo a 8'}
   }
   $('bar').innerHTML=msg;
+  if(typeof camUI==='function')camUI();
   $('undo').disabled=!past.length;$('fUndo').disabled=!past.length;
   $('fInfo').textContent=S.done?`Final ${won(0)}-${won(1)}`:`Set ${S.sets.length+1} · ${won(0)}-${won(1)}`;
 
@@ -308,6 +378,165 @@ function bigOff(){
 $('fs').onclick=bigOn;
 $('fExit').onclick=bigOff;
 $('fUndo').onclick=undo;
+
+/* ===== Vídeo con marcador ===== */
+const Q={c:{h:540,br:1.2e6},n:{h:720,br:2e6},a:{h:1080,br:4.5e6}};
+const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0};
+const cv=$('camCanvas'), cx=cv.getContext('2d'), vd=$('camVideo');
+const fmtT=ms=>{const t=Math.floor(ms/1000);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
+const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':Math.max(0.1,b/1e6).toFixed(b<1e7?1:0)+' MB';
+
+function camUI(){
+  if(!cam.open)return;
+  [0,1].forEach(i=>{const b=$('plus'+i);b.style.background=S.colors[i];b.style.color=ink(S.colors[i]);
+    b.innerHTML=`<b>+1</b>${esc(S.names[i])} · ${S.done?won(i):S.cur[i]}`;b.disabled=S.done});
+  $('camUndo').disabled=!past.length;
+}
+async function wake(){try{if(navigator.wakeLock&&cam.open)cam.lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cam.open)wake()});
+
+function stopStream(){if(cam.stream){cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null}}
+async function startStream(){
+  stopStream();
+  const q=Q[cam.q], v={facingMode:{ideal:cam.facing},width:{ideal:Math.round(q.h*16/9)},height:{ideal:q.h},frameRate:{ideal:30,max:30}};
+  let st;
+  try{st=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}
+  catch(e){st=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+  cam.stream=st;vd.srcObject=st;try{await vd.play()}catch(e){}
+}
+function sizeCanvas(){
+  const vw=vd.videoWidth,vh=vd.videoHeight;if(!vw||!vh)return false;
+  const k=Math.min(1,Q[cam.q].h/Math.min(vw,vh));
+  const W=Math.round(vw*k/2)*2,H=Math.round(vh*k/2)*2;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  return true;
+}
+function rr(x,y,w,h,r){cx.beginPath();if(cx.roundRect)cx.roundRect(x,y,w,h,r);else cx.rect(x,y,w,h)}
+function drawBug(W,H){
+  const u=Math.min(W,H)/720, x=Math.round(18*u), y=Math.round(18*u), rh=46*u, hh=26*u;
+  const nm=S.names.map(n=>n.length>22?n.slice(0,21)+'…':n);
+  cx.font=`800 ${24*u}px Archivo, system-ui, sans-serif`;
+  const nw=Math.max(130*u,...nm.map(n=>cx.measureText(n).width))+16*u;
+  const sw=40*u, pw=60*u, st=9*u, w=st+12*u+nw+sw+pw;
+  cx.save();
+  // cabecera
+  rr(x,y,w,hh,[8*u,8*u,0,0]);cx.fillStyle='rgba(10,15,30,.88)';cx.fill();
+  cx.fillStyle='rgba(255,255,255,.85)';cx.font=`700 ${15*u}px Archivo, system-ui, sans-serif`;cx.textBaseline='middle';cx.textAlign='left';
+  const n=S.sets.length+(S.done?0:1);
+  cx.fillText(S.done?'FINAL':`SET ${n}${n===S.best?' · DESEMPATE':''}`,x+12*u,y+hh/2+1*u);
+  cx.textAlign='right';cx.fillText('SETS   PTS',x+w-12*u,y+hh/2+1*u);
+  [0,1].forEach(i=>{
+    const yy=y+hh+i*rh;
+    rr(x,yy,w,rh,i===1?[0,0,8*u,8*u]:0);cx.fillStyle='rgba(10,15,30,.82)';cx.fill();
+    cx.fillStyle=S.colors[i];cx.fillRect(x,yy,st,rh);
+    cx.fillStyle='#fff';cx.textAlign='left';cx.font=`800 ${24*u}px Archivo, system-ui, sans-serif`;
+    cx.fillText(nm[i],x+st+12*u,yy+rh/2+1*u);
+    if(S.serve===i&&!S.done){cx.beginPath();cx.arc(x+st+12*u+cx.measureText(nm[i]).width+12*u,yy+rh/2,5*u,0,7);cx.fillStyle='#ffd23f';cx.fill()}
+    const sx=x+st+12*u+nw;
+    cx.fillStyle='rgba(255,255,255,.12)';cx.fillRect(sx,yy,sw,rh);
+    cx.fillStyle='#fff';cx.textAlign='center';cx.font=`800 ${24*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(won(i)),sx+sw/2,yy+rh/2+1*u);
+    cx.fillStyle='#fff';cx.fillRect(sx+sw,yy+(i?0:0),pw,rh);
+    cx.fillStyle='#0b1020';cx.font=`800 ${30*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(S.done?'':S.cur[i]),sx+sw+pw/2,yy+rh/2+2*u);
+  });
+  cx.fillStyle='rgba(10,15,30,.25)';cx.fillRect(x+st+12*u+nw+sw,y+hh+rh-0.5*u,pw,1*u);
+  cx.restore();
+}
+function frame(){
+  if(!cam.open)return;
+  if(vd.readyState>=2){
+    if(!cam.rec)sizeCanvas();
+    const W=cv.width,H=cv.height,vw=vd.videoWidth,vh=vd.videoHeight;
+    if(W&&H&&vw&&vh){
+      const k=Math.max(W/vw,H/vh),dw=vw*k,dh=vh*k;
+      cx.drawImage(vd,(W-dw)/2,(H-dh)/2,dw,dh);
+      drawBug(W,H);
+    }
+  }
+  if(cam.rec&&$('camSplit').checked&&S.sets.length>cam.setsAt&&!cam.restart){cam.restart=!S.done;stopRec()}
+  const now=Date.now();
+  if(now-cam.lastInfo>400){cam.lastInfo=now;const ri=$('recInfo');
+    if(cam.rec){ri.classList.add('on');ri.textContent=`● ${fmtT(now-cam.t0)} · ${fmtMB(cam.bytes)}`}
+    else{ri.classList.remove('on');ri.textContent=cv.width?`${Math.min(cv.width,cv.height)}p · listo`:'Abriendo cámara…'}}
+  cam.raf=requestAnimationFrame(frame);
+}
+function pickMime(){
+  if(!window.MediaRecorder)return null;
+  return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>{try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}})||'';
+}
+function startRec(){
+  const mime=pickMime();
+  if(mime===null||!cv.captureStream){toast('Este navegador no permite grabar vídeo.');return}
+  if(!cv.width){toast('La cámara aún no está lista.');return}
+  const cs=cv.captureStream(30);
+  cam.stream.getAudioTracks().forEach(t=>cs.addTrack(t));
+  let rec;
+  try{rec=new MediaRecorder(cs,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:Q[cam.q].br,audioBitsPerSecond:96000})}
+  catch(e){toast('No se pudo empezar a grabar.');return}
+  cam.chunks=[];cam.bytes=0;cam.t0=Date.now();cam.setsAt=S.sets.length;
+  cam.label=$('camSplit').checked?`Set ${S.sets.length+1}`:`Vídeo ${cam.clips.length+1}`;
+  rec.ondataavailable=e=>{if(e.data&&e.data.size){cam.chunks.push(e.data);cam.bytes+=e.data.size}};
+  rec.onstop=()=>{
+    const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+    const blob=new Blob(cam.chunks,{type});cam.chunks=[];
+    if(blob.size){
+      const d=new Date(),pad=x=>String(x).padStart(2,'0');
+      const ext=type.includes('mp4')?'mp4':'webm';
+      const fname=`voley-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}-${cam.label.replace(/\s+/g,'').toLowerCase()}.${ext}`;
+      cam.clips.push({blob,fname,label:cam.label,dur:Date.now()-cam.t0,size:blob.size,type});
+    }
+    cam.rec=null;cs.getVideoTracks().forEach(t=>t.stop());
+    renderClips();recBtnUI();
+    if(cam.restart){cam.restart=false;if(cam.open&&!S.done)startRec()}
+  };
+  rec.start(1000);cam.rec=rec;recBtnUI();
+}
+function stopRec(){if(cam.rec&&cam.rec.state!=='inactive')cam.rec.stop()}
+function recBtnUI(){
+  const on=!!cam.rec;$('recBtn').classList.toggle('on',on);$('recBtn').setAttribute('aria-label',on?'Parar':'Grabar');
+  $('camQ').disabled=on;$('camFlip').disabled=on;
+}
+function renderClips(){
+  $('clips').innerHTML=cam.clips.map((c,k)=>`<div class="clip"><span>${esc(c.label)} · ${fmtT(c.dur)} · ${fmtMB(c.size)}</span><button class="cbtn save" data-s="${k}">Guardar</button><button class="cbtn" data-d="${k}" aria-label="Borrar">Borrar</button></div>`).join('');
+  $('cnote').textContent=cam.clips.length?'Guarda los vídeos antes de cerrar la app: si no, se pierden.':'Graba con el móvil en horizontal. Mantén la app abierta mientras graba.';
+}
+$('clips').addEventListener('click',async e=>{
+  const sb=e.target.closest('[data-s]'),db=e.target.closest('[data-d]');
+  if(db){cam.clips.splice(+db.dataset.d,1);renderClips();return}
+  if(!sb)return;
+  const c=cam.clips[+sb.dataset.s];
+  const file=new File([c.blob],c.fname,{type:c.type});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:c.label});return}
+  }catch(err){if(err&&err.name==='AbortError')return}
+  const url=URL.createObjectURL(c.blob),a=document.createElement('a');
+  a.href=url;a.download=c.fname;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+});
+async function openCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('La cámara no está disponible aquí. Usa la versión de GitHub.');return}
+  cam.q=$('camQ').value;
+  try{await startStream()}
+  catch(e){toast('No se pudo abrir la cámara. Revisa el permiso de cámara, o usa la versión de GitHub.');return}
+  cam.open=true;$('cam').classList.add('show');wake();camUI();renderClips();recBtnUI();
+  cancelAnimationFrame(cam.raf);cam.raf=requestAnimationFrame(frame);
+}
+function closeCam(){
+  cam.restart=false;stopRec();
+  cam.open=false;cancelAnimationFrame(cam.raf);
+  setTimeout(stopStream,300);
+  try{cam.lock&&cam.lock.release()}catch(e){}cam.lock=null;
+  $('cam').classList.remove('show');
+}
+$('vid').onclick=openCam;
+$('camClose').onclick=closeCam;
+$('recBtn').onclick=()=>{if(cam.rec){cam.restart=false;stopRec()}else startRec()};
+$('plus0').onclick=()=>point(0);
+$('plus1').onclick=()=>point(1);
+$('camUndo').onclick=undo;
+$('camSrv').onclick=()=>{snap();S.serve=1-S.serve;save();render()};
+$('camFlip').onclick=async()=>{cam.facing=cam.facing==='environment'?'user':'environment';try{await startStream()}catch(e){toast('No se pudo cambiar de cámara.')}};
+$('camQ').onchange=async()=>{cam.q=$('camQ').value;try{await startStream()}catch(e){toast('No se pudo cambiar la calidad.')}};
+
 render();
 if(firstRun)openNew(true);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
