@@ -69,6 +69,15 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .box .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:12px}
 .box .btn{flex:1 1 120px}
 .box .btn.pri{background:var(--a);color:#fff;border-color:var(--a)}
+.box{max-height:calc(100dvh - 24px);overflow-y:auto}
+.teams{display:grid;gap:12px;margin-bottom:14px;text-align:start}
+.team{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.team label{display:block;font-weight:600;font-size:14px;color:var(--mut);margin-bottom:6px}
+.tin{width:100%;font:600 17px/1.2 Archivo,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);user-select:text;-webkit-user-select:text}
+.tin:focus{outline:3px solid var(--a);outline-offset:1px}
+.mini{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mini button{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.mini button.sel{outline:3px solid var(--ink);outline-offset:2px}
 .box .btn.sel{outline:3px solid var(--a)}
 .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
@@ -80,7 +89,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .big .float{display:flex}
 .float button{min-height:40px;min-width:44px;border-radius:99px;border:0;background:rgba(255,255,255,.16);color:#fff;font:600 13px/1 Archivo;padding:0 12px;cursor:pointer}
 .big .minus{margin-bottom:52px}
-@media(max-width:560px){.shT{display:none}.shirt{padding:0 9px}.tag{display:none}.name{padding-inline:40px}}
+@media(max-width:560px){.shT{display:none}.shirt{padding:0 9px}.tag{display:none}.name{padding-inline:4px;margin-top:26px}.name.l{font-size:15px}.name.xl{font-size:13px}}
 @media(max-height:520px){.top{padding:6px 12px 4px}.top h1{font-size:18px}.chip{padding:4px 6px}.bar{padding:4px 10px 2px;min-height:0;font-size:13px}.ctrl{padding:4px 8px max(6px,env(safe-area-inset-bottom))}.ctrl .btn{min-height:40px}.name{font-size:16px;padding:2px}.tag{display:none}.minus{height:38px;margin-top:2px}.side{padding:6px 8px}.big .minus{margin-bottom:0}.big .float{bottom:6px}}
 @media(prefers-reduced-motion:reduce){.pts.pop{animation:none}.side{transition:none}}
 @media(min-width:700px){.court{gap:10px;padding:0 12px}.top{padding:16px 20px 10px}}
@@ -106,7 +115,11 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 <div class="modal" id="mNew" role="dialog" aria-modal="true" aria-labelledby="mNewT">
   <div class="box">
     <h2 id="mNewT">Nuevo partido</h2>
-    <p>Elige el formato. Se borra el marcador actual.</p>
+    <p id="mNewP">Pon los equipos y elige el formato.</p>
+    <div class="teams">
+      <div class="team"><label for="n0">Equipo local</label><input id="n0" class="tin" maxlength="18" autocomplete="off"><div class="mini" data-t="0"></div></div>
+      <div class="team"><label for="n1">Equipo visitante</label><input id="n1" class="tin" maxlength="18" autocomplete="off"><div class="mini" data-t="1"></div></div>
+    </div>
     <div class="row">
       <button class="btn fmt" data-best="5">Al mejor de 5</button>
       <button class="btn fmt" data-best="3">Al mejor de 3</button>
@@ -147,8 +160,8 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 {
 const KEY='voley-marcador-v1';
 const fresh=(best=5,names=['Local','Visitante'],colors=['#1f4fd8','#f5b800'])=>({best,names,colors,sets:[],cur:[0,0],serve:0,swapped:false,done:false});
-let S=fresh(), past=[];
-try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.S){S=d.S;past=d.past||[]}}catch(e){}
+let S=fresh(), past=[], firstRun=true;
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.S){S=d.S;past=d.past||[];firstRun=false}}catch(e){}
 if(!S.colors)S.colors=['#1f4fd8','#f5b800'];
 const PAL=['#d7263d','#f46036','#f5b800','#2e9e4f','#0f7b6c','#1f4fd8','#0b1a3a','#6a3cbc','#111111','#f2f2f2'];
 const PALN={'#d7263d':'Rojo','#f46036':'Naranja','#f5b800':'Amarillo','#2e9e4f':'Verde','#0f7b6c':'Turquesa','#1f4fd8':'Azul','#0b1a3a':'Marino','#6a3cbc':'Morado','#111111':'Negro','#f2f2f2':'Blanco'};
@@ -193,7 +206,7 @@ function render(){
       <span class="tag">${pos===0?'Izquierda':'Derecha'}</span>
       <button class="shirt" data-i="${i}" aria-label="Color de camiseta de ${esc(S.names[i])}"><svg viewBox="0 0 24 24"><path d="M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-.5 1.7-2 3-4 3S8.5 4.7 8 3z"/></svg><span class="shT">Color</span></button>
       <div style="width:100%;display:flex;flex-direction:column;align-items:center;padding-top:10px">
-        <input class="name" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" aria-label="Nombre del equipo">
+        <input class="name${S.names[i].length>16?' xl':S.names[i].length>11?' l':''}" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" aria-label="Nombre del equipo">
         <div class="dots" aria-label="Sets ganados: ${won(i)}">${Array.from({length:need()},(_,k)=>`<span class="dot${k<won(i)?' on':''}"></span>`).join('')}</div>
       </div>
       <div class="pts${lastPop===i?' pop':''}">${S.done?won(i):S.cur[i]}</div>
@@ -249,13 +262,27 @@ $('undo').onclick=undo;
 $('swap').onclick=()=>{snap();S.swapped=!S.swapped;save();render()};
 $('srv').onclick=()=>{snap();S.serve=1-S.serve;save();render()};
 
-let pick=S.best;
+let pick=S.best, tc=[...S.colors];
 const mark=()=>document.querySelectorAll('.fmt').forEach(b=>b.classList.toggle('sel',+b.dataset.best===pick));
-$('new').onclick=()=>{pick=S.best;mark();$('mNew').classList.add('show')};
+const drawMini=()=>document.querySelectorAll('.mini').forEach(m=>{const t=+m.dataset.t;m.innerHTML=PAL.map(p=>`<button type="button" data-c="${p}" class="${p===tc[t]?'sel':''}" style="background:${p}" aria-label="${PALN[p]}"></button>`).join('')});
+function openNew(first){
+  pick=S.best;tc=[...S.colors];
+  $('n0').value=S.names[0];$('n1').value=S.names[1];
+  $('mNewT').textContent=first?'Empezar partido':'Nuevo partido';
+  $('mNewP').textContent=first?'Pon los equipos y elige el formato.':'Pon los equipos y elige el formato. Se borra el marcador actual.';
+  $('cancel').style.display=first?'none':'';
+  mark();drawMini();$('mNew').classList.add('show');
+}
+document.querySelectorAll('.mini').forEach(m=>m.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tc[+m.dataset.t]=b.dataset.c;drawMini()}));
+document.querySelectorAll('.tin').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')i.blur()}));
+$('new').onclick=()=>openNew(false);
 document.querySelectorAll('.fmt').forEach(b=>b.onclick=()=>{pick=+b.dataset.best;mark()});
 $('cancel').onclick=()=>$('mNew').classList.remove('show');
-$('ok').onclick=()=>{S=fresh(pick,S.names,S.colors);past=[];save();$('mNew').classList.remove('show');render()};
-$('winNew').onclick=()=>{pick=S.best;mark();$('mWin').classList.remove('show');$('mNew').classList.add('show')};
+$('ok').onclick=()=>{
+  const nm=[$('n0').value.trim()||'Local',$('n1').value.trim()||'Visitante'];
+  S=fresh(pick,nm,tc);past=[];save();$('mNew').classList.remove('show');render();
+};
+$('winNew').onclick=()=>{$('mWin').classList.remove('show');openNew(false)};
 $('winUndo').onclick=undo;
 
 let colI=0;
@@ -282,6 +309,7 @@ $('fs').onclick=bigOn;
 $('fExit').onclick=bigOff;
 $('fUndo').onclick=undo;
 render();
+if(firstRun)openNew(true);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>

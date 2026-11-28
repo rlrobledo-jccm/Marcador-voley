@@ -9,7 +9,7 @@ Marcador sencillo para llevar el tanteo de un partido de voleibol desde el móvi
 - Partidos al mejor de 5 o al mejor de 3.
 - Avisos de bola de set, bola de partido y cambio de campo a 8 en el desempate.
 - Indicador de saque, cambio de lados y **Deshacer** sin límite.
-- Nombres de equipo editables y color de camiseta para cada equipo.
+- Al empezar cada partido pide los nombres y el color de camiseta de cada equipo (también se pueden cambiar durante el partido).
 - **Modo marcador**: oculta todo menos los puntos.
 - Guarda el partido en el móvil: si cierras la página, sigue donde estaba.
 - Funciona sin conexión una vez abierta (útil en pabellones sin cobertura).
