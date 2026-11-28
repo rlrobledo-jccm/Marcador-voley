@@ -121,6 +121,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .clips{display:grid;gap:6px;max-height:28vh;overflow-y:auto}
 .clip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:12px;padding:6px 6px 6px 12px;font-size:14px}
 .clip span{flex:1;font-variant-numeric:tabular-nums}
+.clip small{opacity:.7;font-size:12px;overflow-wrap:anywhere}
 .clip .cbtn{min-height:40px}
 .clip .cbtn.save{background:#fff;color:#000}
 .cnote{font-size:12px;color:rgba(255,255,255,.65);text-align:center;margin:0}
@@ -216,6 +217,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
     <div class="camsub">
       <button class="cbtn" id="camUndo">↶ Deshacer</button>
       <button class="cbtn" id="camSrv">Saque</button>
+      <button class="cbtn" id="camDir" hidden>Elegir carpeta</button>
       <select id="camQ" aria-label="Calidad del vídeo">
         <option value="c">Compacto · 540p · ≈9 MB/min</option>
         <option value="n" selected>Normal · 720p · ≈15 MB/min</option>
@@ -233,10 +235,12 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 <script>
 {
 const KEY='voley-marcador-v1';
-const fresh=(best=5,names=['Local','Visitante'],colors=['#1f4fd8','#f5b800'])=>({best,names,colors,sets:[],cur:[0,0],serve:0,swapped:false,done:false});
+const today=()=>{const d=new Date(),p=x=>String(x).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
+const fresh=(best=5,names=['Local','Visitante'],colors=['#1f4fd8','#f5b800'])=>({best,names,colors,date:today(),sets:[],cur:[0,0],serve:0,swapped:false,done:false});
 let S=fresh(), past=[], firstRun=true;
 try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.S){S=d.S;past=d.past||[];firstRun=false}}catch(e){}
 if(!S.colors)S.colors=['#1f4fd8','#f5b800'];
+if(!S.date)S.date=today();
 const PAL=['#d7263d','#f46036','#f5b800','#2e9e4f','#0f7b6c','#1f4fd8','#0b1a3a','#6a3cbc','#111111','#f2f2f2'];
 const PALN={'#d7263d':'Rojo','#f46036':'Naranja','#f5b800':'Amarillo','#2e9e4f':'Verde','#0f7b6c':'Turquesa','#1f4fd8':'Azul','#0b1a3a':'Marino','#6a3cbc':'Morado','#111111':'Negro','#f2f2f2':'Blanco'};
 const ink=h=>{const n=parseInt(h.slice(1),16),c=[n>>16&255,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.4?'#141414':'#ffffff'};
@@ -386,7 +390,7 @@ $('fUndo').onclick=undo;
 
 /* ===== Vídeo con marcador ===== */
 const Q={c:{h:540,br:1.2e6},n:{h:720,br:2e6},a:{h:1080,br:4.5e6}};
-const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null};
+const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null,w:null,wq:null,file:'',folder:''};
 const cv=$('camCanvas'), cx=cv.getContext('2d'), vd=$('camVideo');
 const fmtT=ms=>{const t=Math.floor(ms/1000);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':Math.max(0.1,b/1e6).toFixed(b<1e7?1:0)+' MB';
@@ -468,11 +472,51 @@ function frame(){
     else{ri.classList.remove('on');ri.textContent=cv.width?`${Math.min(cv.width,cv.height)}p · listo`:'Abriendo cámara…'}}
   cam.raf=requestAnimationFrame(frame);
 }
+const STOP=new Set(['de','del','la','las','el','los','y','e','da','do']);
+function initials(n){
+  const w=n.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  if(!w.length)return 'EQ';
+  const k=w.filter(x=>!STOP.has(x.toLowerCase()));const ws=k.length?k:w;
+  if(ws.length===1&&!(ws[0].length<=4&&ws[0]===ws[0].toUpperCase()))return ws[0].slice(0,3).toUpperCase();
+  return ws.map(x=>x.length<=4&&x===x.toUpperCase()?x:x[0]).join('').toUpperCase().slice(0,5);
+}
+function names4file(ext){
+  const a=initials(S.names[0]),b=initials(S.names[1]);
+  return {folder:`${S.date} ${a} vs ${b}`,base:`${S.date}_${a}-${b}_${cam.label.replace(/\s+/g,'').toLowerCase()}`,ext};
+}
+const hasDirAPI='showDirectoryPicker' in window;
+function idb(mode,fn){return new Promise((res,rej)=>{const o=indexedDB.open('voley',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');
+  o.onsuccess=()=>{const tx=o.result.transaction('kv',mode),rq=fn(tx.objectStore('kv'));tx.oncomplete=()=>res(rq&&rq.result);tx.onerror=()=>rej(tx.error)};o.onerror=()=>rej(o.error)})}
+async function loadDir(){if(!hasDirAPI)return;try{cam.dir=await idb('readonly',st=>st.get('dir'))||null}catch(e){}dirUI()}
+function dirUI(){const b=$('camDir');b.hidden=!hasDirAPI;b.textContent=cam.dir?`Carpeta: ${cam.dir.name}`:'Elegir carpeta'}
+async function dirOK(ask){
+  if(!cam.dir)return false;
+  try{const o={mode:'readwrite'};if(await cam.dir.queryPermission(o)==='granted')return true;
+    if(ask)return await cam.dir.requestPermission(o)==='granted'}catch(e){}
+  return false;
+}
+async function openWriter(ext){
+  const n=names4file(ext);
+  const sub=await cam.dir.getDirectoryHandle(n.folder,{create:true});
+  let fname=`${n.base}.${ext}`,k=2;
+  while(true){try{await sub.getFileHandle(fname);fname=`${n.base}_${k++}.${ext}`}catch(e){break}}
+  const fh=await sub.getFileHandle(fname,{create:true});
+  cam.w=await fh.createWritable();cam.wq=Promise.resolve();cam.file=fname;cam.folder=n.folder;
+}
+$('camDir').onclick=async()=>{
+  if(cam.rec)return;
+  try{const h=await window.showDirectoryPicker({id:'voley',mode:'readwrite',startIn:'videos'});cam.dir=h;await idb('readwrite',st=>st.put(h,'dir'));toast(`Los vídeos se guardarán en «${h.name}»`)}
+  catch(e){if(e&&e.name!=='AbortError')toast('No se pudo usar esa carpeta.')}
+  dirUI();
+};
 function pickMime(){
   if(!window.MediaRecorder)return null;
   return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>{try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}})||'';
 }
-function startRec(){
+async function startRec(fromClick){
+  if(cam.starting||cam.rec)return;cam.starting=true;try{await startRec2(fromClick)}finally{cam.starting=false}
+}
+async function startRec2(fromClick){
   const mime=pickMime();
   if(mime===null||!cv.captureStream){toast('Este navegador no permite grabar vídeo.');return}
   if(!cv.width){toast('La cámara aún no está lista.');return}
@@ -481,21 +525,33 @@ function startRec(){
   let rec;
   try{rec=new MediaRecorder(cs,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:Q[cam.q].br,audioBitsPerSecond:96000})}
   catch(e){toast('No se pudo empezar a grabar.');return}
-  cam.chunks=[];cam.bytes=0;cam.t0=Date.now();cam.setsAt=S.sets.length;
+  cam.chunks=[];cam.bytes=0;cam.setsAt=S.sets.length;
   cam.label=$('camSplit').checked?`Set ${S.sets.length+1}`:`Vídeo ${cam.clips.length+1}`;
-  rec.ondataavailable=e=>{if(e.data&&e.data.size){cam.chunks.push(e.data);cam.bytes+=e.data.size}};
-  rec.onstop=()=>{
+  const ext0=(mime||'').includes('mp4')?'mp4':'webm', nm0=names4file(ext0);
+  cam.w=null;
+  if(await dirOK(fromClick)){try{await openWriter(ext0)}catch(e){cam.w=null;toast('No se pudo escribir en la carpeta. Se guardará en memoria.')}}
+  cam.t0=Date.now();
+  const w=cam.w;let wbad=false;
+  rec.ondataavailable=e=>{if(e.data&&e.data.size){cam.chunks.push(e.data);cam.bytes+=e.data.size;
+    if(w&&!wbad)cam.wq=cam.wq.then(()=>w.write(e.data)).catch(()=>{wbad=true})}};
+  const label=cam.label,file=cam.file,folder=cam.folder;
+  void nm0;
+  rec.onstop=async()=>{
     const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+    const dur=Date.now()-cam.t0, ext=type.includes('mp4')?'mp4':'webm';
     const blob=new Blob(cam.chunks,{type});cam.chunks=[];
+    let saved=false;
+    if(w){try{await cam.wq;if(!wbad){await w.close();saved=true}else{try{await w.abort()}catch(e){}}}catch(e){}}
+    cam.w=null;
     if(blob.size){
-      const d=new Date(),pad=x=>String(x).padStart(2,'0');
-      const ext=type.includes('mp4')?'mp4':'webm';
-      const fname=`voley-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}-${cam.label.replace(/\s+/g,'').toLowerCase()}.${ext}`;
-      cam.clips.push({blob,fname,label:cam.label,dur:Date.now()-cam.t0,size:blob.size,type});
+      cam.clips.push(saved?{blob:null,saved:true,where:`${folder}/${file}`,label,dur,size:blob.size,type}
+                          :{blob,fname:`${nm0.base}.${ext}`,label,dur,size:blob.size,type});
+      if(saved)toast(`${label} guardado en la carpeta`);
+      else if(w)toast('No se pudo guardar en la carpeta. Usa Guardar.');
     }
     cam.rec=null;cs.getVideoTracks().forEach(t=>t.stop());
     renderClips();recBtnUI();
-    if(cam.restart){cam.restart=false;if(cam.open&&!S.done)startRec()}
+    if(cam.restart){cam.restart=false;if(cam.open&&!S.done)startRec(false)}
   };
   rec.start(1000);cam.rec=rec;recBtnUI();
 }
@@ -505,8 +561,8 @@ function recBtnUI(){
   $('camQ').disabled=on;$('camFlip').disabled=on;
 }
 function renderClips(){
-  $('clips').innerHTML=cam.clips.map((c,k)=>`<div class="clip"><span>${esc(c.label)} · ${fmtT(c.dur)} · ${fmtMB(c.size)}</span><button class="cbtn save" data-s="${k}">Guardar</button><button class="cbtn" data-d="${k}" aria-label="Borrar">Borrar</button></div>`).join('');
-  $('cnote').textContent=cam.clips.length?'Guarda los vídeos antes de cerrar la app: si no, se pierden.':'Graba con el móvil en horizontal. Mantén la app abierta mientras graba.';
+  $('clips').innerHTML=cam.clips.map((c,k)=>c.saved?`<div class="clip"><span>✓ ${esc(c.label)} · ${fmtT(c.dur)} · ${fmtMB(c.size)}<br><small>${esc(c.where)}</small></span><button class="cbtn" data-d="${k}">Quitar</button></div>`:`<div class="clip"><span>${esc(c.label)} · ${fmtT(c.dur)} · ${fmtMB(c.size)}</span><button class="cbtn save" data-s="${k}">Guardar</button><button class="cbtn" data-d="${k}" aria-label="Borrar">Borrar</button></div>`).join('');
+  $('cnote').textContent=cam.clips.some(c=>!c.saved)?'Guarda los vídeos antes de cerrar la app: si no, se pierden.':'Graba con el móvil en horizontal. Mantén la app abierta mientras graba.';
 }
 $('clips').addEventListener('click',async e=>{
   const sb=e.target.closest('[data-s]'),db=e.target.closest('[data-d]');
@@ -526,7 +582,7 @@ async function openCam(){
   cam.q=$('camQ').value;
   try{await startStream()}
   catch(e){toast('No se pudo abrir la cámara. Revisa el permiso de cámara, o usa la versión de GitHub.');return}
-  cam.open=true;$('cam').classList.add('show');wake();camUI();renderClips();recBtnUI();
+  cam.open=true;$('cam').classList.add('show');loadDir();wake();camUI();renderClips();recBtnUI();
   cancelAnimationFrame(cam.raf);cam.raf=requestAnimationFrame(frame);
 }
 function closeCam(){
@@ -552,7 +608,7 @@ cv.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
 cv.addEventListener('dblclick',()=>setZoom(1));
 $('vid').onclick=openCam;
 $('camClose').onclick=closeCam;
-$('recBtn').onclick=()=>{if(cam.rec){cam.restart=false;stopRec()}else startRec()};
+$('recBtn').onclick=()=>{if(cam.rec){cam.restart=false;stopRec()}else startRec(true)};
 $('plus0').onclick=()=>point(0);
 $('plus1').onclick=()=>point(1);
 $('camUndo').onclick=undo;
