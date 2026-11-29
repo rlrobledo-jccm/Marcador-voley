@@ -13,6 +13,7 @@ Marcador sencillo para llevar el tanteo de un partido de voleibol desde el móvi
 - **Modo marcador**: oculta todo menos los puntos.
 - **Vídeo con marcador**: graba con la cámara del móvil y mete el marcador encima de la imagen, como en la tele. Mientras grabas sumas los puntos con dos botones grandes.
   - Tres calidades: Compacto (540p, ≈9 MB/min), Normal (720p, ≈15 MB/min) y Alta (1080p, ≈34 MB/min).
+  - **Pausa**: detiene la grabación sin cerrar el archivo; al pulsar **Seguir** continúa en el mismo vídeo. Sirve para quitar tiempos muertos.
   - **Zoom** pellizcando la imagen con dos dedos o con la barra (doble toque para volver a 1×). Usa el zoom de la cámara si el móvil lo permite; si no, zoom digital.
   - Opción **Un vídeo por set**: corta el vídeo al acabar cada set para que los archivos sean más manejables.
   - **Carpeta automática** (Android con Chrome y ordenador): pulsa **Elegir carpeta** una vez (o directamente **Guardar**, que la pide si falta) y cada vídeo se guarda solo en una subcarpeta con la fecha y las iniciales de los equipos, por ejemplo `2026-11-28 CVG vs CVM/2026-11-28_CVG-CVM_set1.mp4`. En iPhone no es posible; los archivos se guardan con **Guardar** y llevan el mismo nombre.

@@ -106,6 +106,10 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .camctl{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
 .plus{min-height:64px;border-radius:14px;border:0;font:800 17px/1.1 Archivo,system-ui,sans-serif;cursor:pointer;padding:6px;overflow:hidden;text-overflow:ellipsis}
 .plus b{display:block;font-size:26px}
+.recwrap{display:flex;flex-direction:column;align-items:center;gap:6px;justify-self:center}
+.pz{min-width:96px}
+.pz.on{background:#ffd23f;color:#1a1400}
+.recinfo.pause{background:#ffd23f;color:#1a1400}
 .rec{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;justify-self:center}
 .rec i{display:block;width:52px;height:52px;border-radius:50%;background:#e5243b;transition:all .2s}
 .rec.on i{width:26px;height:26px;border-radius:6px}
@@ -129,7 +133,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
   #cam{flex-direction:row}
   .camside{width:240px;flex:none;justify-content:flex-start;overflow-y:auto;padding-top:max(8px,env(safe-area-inset-top));gap:6px}
   .camctl{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'a r' 'b r'}
-  #plus0{grid-area:a}#plus1{grid-area:b}.rec{grid-area:r;width:62px;height:62px}.rec i{width:44px;height:44px}.rec.on i{width:22px;height:22px}
+  #plus0{grid-area:a}#plus1{grid-area:b}.recwrap{grid-area:r}.rec{width:62px;height:62px}.rec i{width:44px;height:44px}.rec.on i{width:22px;height:22px}
   .plus{min-height:50px;font-size:15px}.plus b{font-size:20px}
   .camsub .cbtn,.camsub select{min-height:40px}.chk{min-height:36px}.cnote{display:none}
   .clips{max-height:none}
@@ -210,7 +214,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
   <div class="camside">
     <div class="camctl">
       <button class="plus" id="plus0"></button>
-      <button class="rec" id="recBtn" aria-label="Grabar"><i></i></button>
+      <div class="recwrap"><button class="rec" id="recBtn" aria-label="Grabar"><i></i></button><button class="cbtn pz" id="pauseBtn" hidden>❚❚ Pausa</button></div>
       <button class="plus" id="plus1"></button>
     </div>
     <label class="zoom"><span style="min-width:0;text-align:start">Zoom</span><input type="range" id="zoomR" min="1" max="4" step="0.1" value="1" aria-label="Zoom"><span id="zoomV">1.0×</span></label>
@@ -390,7 +394,7 @@ $('fUndo').onclick=undo;
 
 /* ===== Vídeo con marcador ===== */
 const Q={c:{h:540,br:1.2e6},n:{h:720,br:2e6},a:{h:1080,br:4.5e6}};
-const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null};
+const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null,paused:false,pausedMs:0,pauseAt:0};
 const cv=$('camCanvas'), cx=cv.getContext('2d'), vd=$('camVideo');
 const fmtT=ms=>{const t=Math.floor(ms/1000);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':Math.max(0.1,b/1e6).toFixed(b<1e7?1:0)+' MB';
@@ -465,11 +469,11 @@ function frame(){
       drawBug(W,H);
     }
   }
-  if(cam.rec&&$('camSplit').checked&&S.sets.length>cam.setsAt&&!cam.restart){cam.restart=!S.done;stopRec()}
+  if(cam.rec&&$('camSplit').checked&&S.sets.length>cam.setsAt&&!cam.restart){cam.restart=!S.done;cam.wasPaused=cam.paused;stopRec()}
   const now=Date.now();
   if(now-cam.lastInfo>400){cam.lastInfo=now;const ri=$('recInfo');
-    if(cam.rec){ri.classList.add('on');ri.textContent=`● ${fmtT(now-cam.t0)} · ${fmtMB(cam.bytes)}`}
-    else{ri.classList.remove('on');ri.textContent=cv.width?`${Math.min(cv.width,cv.height)}p · listo`:'Abriendo cámara…'}}
+    if(cam.rec){ri.classList.toggle('on',!cam.paused);ri.classList.toggle('pause',cam.paused);ri.textContent=`${cam.paused?'❚❚ PAUSA':'●'} ${fmtT(recMs())} · ${fmtMB(cam.bytes)}`}
+    else{ri.classList.remove('on','pause');ri.textContent=cv.width?`${Math.min(cv.width,cv.height)}p · listo`:'Abriendo cámara…'}}
   cam.raf=requestAnimationFrame(frame);
 }
 const STOP=new Set(['de','del','la','las','el','los','y','e','da','do']);
@@ -515,14 +519,15 @@ $('camDir').onclick=async()=>{
   if(await pickDir()){toast(`Los vídeos se guardarán en «${cam.dir.name}»`);
     for(const c of cam.clips)if(!c.saved&&c.blob&&await dirOK(false))await saveToFolder(c)}
 };
+const recMs=()=>(cam.paused?cam.pauseAt:Date.now())-cam.t0-cam.pausedMs;
 function pickMime(){
   if(!window.MediaRecorder)return null;
   return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>{try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}})||'';
 }
-async function startRec(fromClick){
-  if(cam.starting||cam.rec)return;cam.starting=true;try{await startRec2(fromClick)}finally{cam.starting=false}
+async function startRec(fromClick,startPaused){
+  if(cam.starting||cam.rec)return;cam.starting=true;try{await startRec2(fromClick,startPaused)}finally{cam.starting=false}
 }
-async function startRec2(fromClick){
+async function startRec2(fromClick,startPaused){
   const mime=pickMime();
   if(mime===null||!cv.captureStream){toast('Este navegador no permite grabar vídeo.');return}
   if(!cv.width){toast('La cámara aún no está lista.');return}
@@ -535,27 +540,30 @@ async function startRec2(fromClick){
   cam.label=$('camSplit').checked?`Set ${S.sets.length+1}`:`Vídeo ${cam.clips.length+1}`;
   const ext0=(mime||'').includes('mp4')?'mp4':'webm', nm0=names4file(ext0);
   if(fromClick&&cam.dir)await dirOK(true);
-  cam.t0=Date.now();
+  cam.t0=Date.now();cam.paused=false;cam.pausedMs=0;
   rec.ondataavailable=e=>{if(e.data&&e.data.size){cam.chunks.push(e.data);cam.bytes+=e.data.size}};
   const label=cam.label;
   rec.onstop=async()=>{
     const type=(rec.mimeType||mime||'video/webm').split(';')[0];
-    const dur=Date.now()-cam.t0, ext=type.includes('mp4')?'mp4':'webm';
+    const dur=recMs(), ext=type.includes('mp4')?'mp4':'webm';
     const blob=new Blob(cam.chunks,{type});cam.chunks=[];
-    cam.rec=null;cs.getVideoTracks().forEach(t=>t.stop());
+    cam.rec=null;cam.paused=false;cs.getVideoTracks().forEach(t=>t.stop());
     if(blob.size){
       const c={blob,base:nm0.base,folder:nm0.folder,ext,label,dur,size:blob.size,type};
       cam.clips.push(c);renderClips();
       if(cam.dir&&await dirOK(false))await saveToFolder(c);
     }
     renderClips();recBtnUI();
-    if(cam.restart){cam.restart=false;if(cam.open&&!S.done)startRec(false)}
+    if(cam.restart){const wasP=cam.wasPaused;cam.restart=false;if(cam.open&&!S.done)startRec(false,wasP)}
   };
-  rec.start(1000);cam.rec=rec;recBtnUI();
+  rec.start(1000);cam.rec=rec;
+  if(startPaused){try{rec.pause();cam.paused=true;cam.pauseAt=Date.now()}catch(e){}}
+  recBtnUI();
 }
 function stopRec(){if(cam.rec&&cam.rec.state!=='inactive')cam.rec.stop()}
 function recBtnUI(){
-  const on=!!cam.rec;$('recBtn').classList.toggle('on',on);$('recBtn').setAttribute('aria-label',on?'Parar':'Grabar');
+  const on=!!cam.rec,pb=$('pauseBtn');
+  pb.hidden=!on||typeof MediaRecorder.prototype.pause!=='function';pb.classList.toggle('on',cam.paused);pb.textContent=cam.paused?'● Seguir':'❚❚ Pausa';pb.setAttribute('aria-label',cam.paused?'Seguir grabando':'Pausar grabación');$('recBtn').classList.toggle('on',on);$('recBtn').setAttribute('aria-label',on?'Parar':'Grabar');
   $('camQ').disabled=on;$('camFlip').disabled=on;
 }
 function renderClips(){
@@ -614,6 +622,14 @@ cv.addEventListener('dblclick',()=>setZoom(1));
 $('vid').onclick=openCam;
 $('camClose').onclick=closeCam;
 $('recBtn').onclick=()=>{if(cam.rec){cam.restart=false;stopRec()}else startRec(true)};
+$('pauseBtn').onclick=()=>{
+  const rec=cam.rec;if(!rec)return;
+  try{
+    if(cam.paused){rec.resume();cam.pausedMs+=Date.now()-cam.pauseAt;cam.paused=false}
+    else{rec.pause();cam.pauseAt=Date.now();cam.paused=true}
+  }catch(e){toast('Este móvil no permite pausar la grabación.')}
+  cam.lastInfo=0;recBtnUI();
+};
 $('plus0').onclick=()=>point(0);
 $('plus1').onclick=()=>point(1);
 $('camUndo').onclick=undo;
