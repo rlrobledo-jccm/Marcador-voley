@@ -52,3 +52,23 @@ Al abrirla desde el icono se ve a pantalla completa, sin barras del navegador.
 | `icon-*.png`, `apple-touch-icon.png` | Iconos de la app |
 
 No necesita servidor, base de datos ni instalar nada: son archivos estáticos.
+
+## App Android
+
+La carpeta `android/` convierte esta misma web en una app Android instalable. Hace lo mismo que la web y además:
+
+- **El mando Bluetooth de cámara funciona con el botón de volumen.** Chrome no deja a las webs leer ese botón; la app sí. Con la cámara abierta (y el «Mando BT» activado) el botón de volumen graba/pausa y no cambia el volumen. Con la cámara cerrada, el volumen funciona normal.
+- **Los vídeos se guardan solos en la galería**, en `Películas/Voley/<fecha> <equipos>/`, en cuanto se para la grabación (o al cortar cada set).
+- Funciona sin conexión: la web va dentro de la app.
+- La pantalla no se apaga mientras la cámara está abierta. El botón «atrás» cierra la cámara y no deja salir mientras se graba.
+
+### Instalarla en el móvil
+
+1. En el móvil, abre <https://github.com/rlrobledo-jccm/marcador-voley/releases/latest> y toca **marcador-voley.apk**.
+2. Al abrir el archivo, Android pedirá permiso para «instalar apps desconocidas» desde Chrome (o la app de Archivos). Acéptalo e instala.
+3. Si Play Protect avisa de que la app es desconocida, toca **Más detalles → Instalar igualmente**.
+4. La primera vez que abras la cámara te pedirá permiso de cámara y micrófono.
+
+Cada vez que cambia `index.html` en `main`, GitHub compila un APK nuevo (pestaña **Actions**, «App Android») y lo publica en *Releases*. Para actualizar, descarga el nuevo e instálalo encima: el partido guardado se conserva.
+
+La clave con la que se firma el APK (`android/app/voley.keystore`) está en el repositorio a propósito, para que cada versión se pueda instalar encima de la anterior. Es una app personal que no va a Play Store.

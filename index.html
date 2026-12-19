@@ -499,7 +499,29 @@ function names4file(ext){
   const a=initials(S.names[0]),b=initials(S.names[1]);
   return {folder:`${S.date} ${a} vs ${b}`,base:`${S.date}_${a}-${b}_${cam.label.replace(/\s+/g,'').toLowerCase()}`,ext};
 }
-const hasDirAPI='showDirectoryPicker' in window;
+/* App Android: la app instalada (carpeta android/) mete esta web dentro y expone window.VoleyApp.
+   Ahí los vídeos se guardan solos en la galería (Películas/Voley/…) y los botones de volumen
+   del mando llegan a la app, cosa que Chrome no permite a una web. */
+const APP=window.VoleyApp||null;
+const hasDirAPI=!APP&&'showDirectoryPicker' in window;
+function appCam(){if(APP)try{APP.setCam(!!cam.open,!!cam.open&&$('camBT').value!=='off')}catch(e){}}
+const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+async function saveToApp(c){
+  if(c.saving)return false;c.saving=true;
+  try{
+    const id=APP.begin(c.folder,`${c.base}.${c.ext}`,c.type);if(!id)throw 0;
+    // A trozos pequeños y dejando respirar a la página: si se está grabando el set siguiente, no se nota.
+    const N=512*1024;
+    for(let o=0;o<c.blob.size;o+=N){
+      if(!APP.write(id,await b64(c.blob.slice(o,o+N)))){APP.abort(id);throw 0}
+      await new Promise(r=>setTimeout(r,0));
+    }
+    const where=APP.finish(id);if(!where)throw 0;
+    c.saved=true;c.where=where;c.blob=null;
+    toast(`${c.label} guardado en la galería`);renderClips();return true;
+  }catch(e){toast(`No se pudo guardar ${c.label}. Prueba con «Guardar».`);return false}
+  finally{c.saving=false}
+}
 function idb(mode,fn){return new Promise((res,rej)=>{const o=indexedDB.open('voley',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');
   o.onsuccess=()=>{const tx=o.result.transaction('kv',mode),rq=fn(tx.objectStore('kv'));tx.oncomplete=()=>res(rq&&rq.result);tx.onerror=()=>rej(tx.error)};o.onerror=()=>rej(o.error)})}
 async function loadDir(){if(!hasDirAPI)return;try{cam.dir=await idb('readonly',st=>st.get('dir'))||null}catch(e){}dirUI()}
@@ -786,7 +808,8 @@ async function startRec2(fromClick,startPaused){
       const blob=await fixVideo(raw,type);
       const c={blob,base:nm0.base,folder:nm0.folder,ext,label,dur,size:blob.size,type};
       cam.clips.push(c);renderClips();
-      if(cam.dir&&await dirOK(false))await saveToFolder(c);
+      if(APP)await saveToApp(c);
+      else if(cam.dir&&await dirOK(false))await saveToFolder(c);
     }
     renderClips();recBtnUI();
   };
@@ -809,6 +832,7 @@ $('clips').addEventListener('click',async e=>{
   if(db){cam.clips.splice(+db.dataset.d,1);renderClips();return}
   if(!sb)return;
   const c=cam.clips[+sb.dataset.s];if(!c||!c.blob)return;
+  if(APP){await saveToApp(c);return}
   if(hasDirAPI){
     if(!cam.dir&&!(await pickDir()))return;
     if(await dirOK(true)){if(await saveToFolder(c))return}
@@ -829,12 +853,12 @@ async function openCam(){
   cam.q=$('camQ').value;
   try{await startStream()}
   catch(e){toast('No se pudo abrir la cámara. Revisa el permiso de cámara, o usa la versión de GitHub.');return}
-  cam.open=true;$('cam').classList.add('show');loadDir();wake();camUI();renderClips();recBtnUI();
+  cam.open=true;$('cam').classList.add('show');appCam();loadDir();wake();camUI();renderClips();recBtnUI();
   cancelAnimationFrame(cam.raf);cam.raf=requestAnimationFrame(frame);
 }
 function closeCam(){
   cam.restart=false;stopRec();
-  cam.open=false;cancelAnimationFrame(cam.raf);
+  cam.open=false;appCam();cancelAnimationFrame(cam.raf);
   setTimeout(stopStream,300);
   try{cam.lock&&cam.lock.release()}catch(e){}cam.lock=null;
   $('cam').classList.remove('show');
@@ -870,7 +894,7 @@ const BTKEYS=new Set(['AudioVolumeUp','AudioVolumeDown','VolumeUp','VolumeDown',
 const BTCODES=new Set([13,24,25,32,174,175,179,183]);
 const isBT=e=>BTKEYS.has(e.key)||BTCODES.has(e.keyCode);
 try{const v=localStorage.getItem('voley-bt');if(v)$('camBT').value=v}catch(e){}
-$('camBT').onchange=e=>{try{localStorage.setItem('voley-bt',e.target.value)}catch(_){};e.target.blur()};
+$('camBT').onchange=e=>{try{localStorage.setItem('voley-bt',e.target.value)}catch(_){};e.target.blur();appCam()};
 let btLast=0;
 function btPress(e){
   // Algunos mandos mandan dos teclas por pulsación (volumen + Intro): cuenta solo una.
@@ -893,6 +917,16 @@ window.addEventListener('keydown',e=>{
   if(!e.repeat)btPress(e);
 },true);
 window.addEventListener('keyup',e=>{if(btActive(e)){e.preventDefault();e.stopPropagation()}},true);
+// En la app Android, los botones de volumen llegan por aquí (la app los coge antes que el sistema).
+window.voleyBT=()=>{if(cam.open&&$('camBT').value!=='off')btPress()};
+// Botón «atrás» de Android en la app: cierra la cámara en vez de salir, y no deja salir grabando.
+window.voleyBack=()=>{
+  if(document.querySelector('.modal.show')){document.querySelectorAll('.modal.show').forEach(m=>m.classList.remove('show'));return true}
+  if(!cam.open)return false;
+  if(cam.rec){toast('Para la grabación antes de salir.');return true}
+  if(cam.clips.some(c=>!c.saved)){toast('Hay vídeos sin guardar. Guárdalos o bórralos antes.');return true}
+  closeCam();return true;
+};
 $('plus0').onclick=()=>point(0);
 $('plus1').onclick=()=>point(1);
 $('camUndo').onclick=undo;
@@ -902,7 +936,7 @@ $('camQ').onchange=async()=>{cam.q=$('camQ').value;try{await startStream()}catch
 
 render();
 if(firstRun)openNew(true);
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if(!APP&&'serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
 </body>
