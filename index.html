@@ -228,6 +228,11 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
         <option value="a">Alta · 1080p · ≈34 MB/min</option>
       </select>
       <label class="chk"><input type="checkbox" id="camSplit" checked> Un vídeo por set</label>
+      <select id="camBT" aria-label="Qué hace el mando Bluetooth">
+        <option value="pause">Mando BT: grabar y luego pausa/seguir</option>
+        <option value="stop">Mando BT: grabar/parar</option>
+        <option value="off">Mando BT: no usar</option>
+      </select>
     </div>
     <div class="clips" id="clips"></div>
     <p class="cnote" id="cnote">Graba con el móvil en horizontal. Mantén la app abierta mientras graba.</p>
@@ -630,6 +635,29 @@ $('pauseBtn').onclick=()=>{
   }catch(e){toast('Este móvil no permite pausar la grabación.')}
   cam.lastInfo=0;recBtnUI();
 };
+/* Mando Bluetooth de cámara (disparador tipo selfie). Se conecta al móvil como un teclado
+   y manda «subir volumen» (botón iOS) o «Intro» (botón Android) al pulsarlo. */
+const BTKEYS=new Set(['AudioVolumeUp','AudioVolumeDown','VolumeUp','VolumeDown','Enter','NumpadEnter',' ','MediaPlayPause','MediaPlay','Camera']);
+const BTCODES=new Set([13,24,25,32,174,175,179,183]);
+const isBT=e=>BTKEYS.has(e.key)||BTCODES.has(e.keyCode);
+try{const v=localStorage.getItem('voley-bt');if(v)$('camBT').value=v}catch(e){}
+$('camBT').onchange=e=>{try{localStorage.setItem('voley-bt',e.target.value)}catch(_){};e.target.blur()};
+let btLast=0;
+function btPress(e){
+  // Algunos mandos mandan dos teclas por pulsación (volumen + Intro): cuenta solo una.
+  const now=Date.now();if(now-btLast<350)return;btLast=now;
+  if(!cam.rec){startRec(true);toast('Mando: grabando');return}
+  if($('camBT').value==='stop'){cam.restart=false;stopRec();toast('Mando: grabación parada');return}
+  if(typeof MediaRecorder.prototype.pause==='function'){$('pauseBtn').click();toast(cam.paused?'Mando: pausa':'Mando: sigue grabando')}
+  else{cam.restart=false;stopRec();toast('Mando: grabación parada')}
+}
+const btActive=e=>cam.open&&$('camBT').value!=='off'&&isBT(e)&&!e.target.closest('input,select,textarea');
+window.addEventListener('keydown',e=>{
+  if(!btActive(e))return;
+  e.preventDefault();e.stopPropagation(); // que Intro no pulse el botón que tenga el foco ni cambie el volumen
+  if(!e.repeat)btPress(e);
+},true);
+window.addEventListener('keyup',e=>{if(btActive(e)){e.preventDefault();e.stopPropagation()}},true);
 $('plus0').onclick=()=>point(0);
 $('plus1').onclick=()=>point(1);
 $('camUndo').onclick=undo;
