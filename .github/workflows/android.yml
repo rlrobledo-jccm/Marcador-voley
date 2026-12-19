@@ -35,7 +35,8 @@ jobs:
         run: |
           # El Android SDK ya viene instalado en las máquinas de GitHub (ANDROID_HOME).
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          # Maven Central a veces responde «429 Too Many Requests»: se reintenta hasta 3 veces.
+          for i in 1 2 3; do ./gradlew --no-daemon assembleRelease && break; [ $i = 3 ] && exit 1; sleep 60; done
           cp app/build/outputs/apk/release/app-release.apk ../marcador-voley.apk
           # Comprobar que la web va dentro del APK.
           unzip -l ../marcador-voley.apk | grep -q 'assets/www/index.html'
