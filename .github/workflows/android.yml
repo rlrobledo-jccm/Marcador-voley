@@ -26,6 +26,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Compilar APK
         working-directory: android
