@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+// La web (index.html, iconos…) vive en la raíz del repositorio. Se copia dentro del APK al compilar,
+// así la app funciona sin conexión y siempre lleva la misma versión que la web.
+def webOut = layout.buildDirectory.dir("generated/web")
+def copyWeb = tasks.register('copyWeb', Sync) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'manifest.webmanifest', '*.png'
+    }
+    into webOut.map { it.dir('www') }
+}
+
+android {
+    namespace 'es.marcadorvoley.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'es.marcadorvoley.app'
+        minSdk 29
+        targetSdk 35
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName "1.${System.getenv('VERSION_CODE') ?: '0'}"
+    }
+
+    // Clave fija para que cada APK nuevo se instale encima del anterior sin perder el partido guardado.
+    // App personal instalada a mano (no va a Play Store): por eso la clave está en el repositorio.
+    signingConfigs {
+        voley {
+            storeFile file('voley.keystore')
+            storePassword 'marcador-voley'
+            keyAlias 'voley'
+            keyPassword 'marcador-voley'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.voley
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.voley
+        }
+    }
+
+    sourceSets {
+        main.assets.srcDir(webOut)
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild') { dependsOn copyWeb }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
