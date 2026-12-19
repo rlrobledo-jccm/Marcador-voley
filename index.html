@@ -354,11 +354,11 @@ $('undo').onclick=undo;
 $('swap').onclick=()=>{snap();S.swapped=!S.swapped;save();render()};
 $('srv').onclick=()=>{snap();S.serve=1-S.serve;save();render()};
 
-let pick=S.best, tc=[...S.colors];
+let pick=5, tc=[...S.colors];
 const mark=()=>document.querySelectorAll('.fmt').forEach(b=>b.classList.toggle('sel',+b.dataset.best===pick));
 const drawMini=()=>document.querySelectorAll('.mini').forEach(m=>{const t=+m.dataset.t;m.innerHTML=PAL.map(p=>`<button type="button" data-c="${p}" class="${p===tc[t]?'sel':''}" style="background:${p}" aria-label="${PALN[p]}"></button>`).join('')});
 function openNew(first){
-  pick=okBest(S.best)?S.best:5;tc=[...S.colors];
+  pick=5;tc=[...S.colors];
   $('n0').value=S.names[0];$('n1').value=S.names[1];
   $('mNewT').textContent=first?'Empezar partido':'Nuevo partido';
   $('mNewP').textContent=first?'Pon los equipos y elige el formato.':'Pon los equipos y elige el formato. Se borra el marcador actual.';
