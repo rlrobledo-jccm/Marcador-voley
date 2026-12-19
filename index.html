@@ -524,6 +524,226 @@ $('camDir').onclick=async()=>{
   if(await pickDir()){toast(`Los vídeos se guardarán en «${cam.dir.name}»`);
     for(const c of cam.clips)if(!c.saved&&c.blob&&await dirOK(false))await saveToFolder(c)}
 };
+/* ===== Reparar la duración del vídeo =====
+   MediaRecorder de Chrome no apunta la duración en el archivo: el MP4 sale «fragmentado»
+   (sin índice ni duración) y el WebM sin duración ni índice (Cues). Muchos reproductores,
+   Google Fotos incluido, muestran entonces una duración falsa y no dejan avanzar ni unir
+   los vídeos. Al parar, se reescribe la cabecera con la duración y el índice completos.
+   Los datos de imagen y sonido no se tocan ni se copian (se reutilizan trozos del Blob),
+   así que es rápido y no gasta memoria aunque el vídeo ocupe cientos de MB.
+   Si algo falla se guarda el vídeo tal como salió. */
+const u8read=async(b,o,n)=>new Uint8Array(await b.slice(o,o+n).arrayBuffer());
+const u32=(a,o)=>((a[o]<<24)>>>0)+(a[o+1]<<16)+(a[o+2]<<8)+a[o+3];
+const u64=(a,o)=>u32(a,o)*4294967296+u32(a,o+4);
+const i32=(a,o)=>u32(a,o)|0;
+const s4=(a,o)=>String.fromCharCode(a[o],a[o+1],a[o+2],a[o+3]);
+function put32(a,o,v){a[o]=v>>>24&255;a[o+1]=v>>>16&255;a[o+2]=v>>>8&255;a[o+3]=v&255}
+function put64(a,o,v){put32(a,o,Math.floor(v/4294967296));put32(a,o+4,v>>>0)}
+function cat(parts){let n=0;for(const p of parts)n+=p.length;const r=new Uint8Array(n);let o=0;for(const p of parts){r.set(p,o);o+=p.length}return r}
+
+async function fixVideo(blob,type){
+  try{
+    const t0=Date.now(), r=type.includes('mp4')?await fixMp4(blob):type.includes('webm')?await fixWebm(blob):null;
+    if(r){console.log(`Vídeo reparado en ${Date.now()-t0} ms`);return r}
+  }catch(e){console.warn('No se pudo reparar la duración del vídeo',e)}
+  return blob;
+}
+
+/* --- MP4 fragmentado → MP4 normal (moov completo al principio) --- */
+function mp4box(type,...parts){const b=cat(parts),h=new Uint8Array(8);put32(h,0,b.length+8);for(let i=0;i<4;i++)h[4+i]=type.charCodeAt(i);return cat([h,b])}
+function mp4full(type,ver,flags,...parts){const h=new Uint8Array(4);h[0]=ver;h[1]=flags>>16&255;h[2]=flags>>8&255;h[3]=flags&255;return mp4box(type,h,...parts)}
+function mp4tree(a,o,e){ // árbol de cajas (solo contenedores conocidos)
+  const out=[],C=new Set(['moov','trak','mdia','minf','stbl','edts','mvex']);
+  while(o+8<=e){let sz=u32(a,o),h=8;const t=s4(a,o+4);if(sz===1){sz=u64(a,o+8);h=16}else if(sz===0)sz=e-o;
+    if(sz<h||o+sz>e)throw new Error('mp4: caja rota '+t);
+    out.push(C.has(t)?{t,kids:mp4tree(a,o+h,o+sz)}:{t,raw:a.subarray(o,o+sz)});o+=sz}
+  return out;
+}
+const mp4ser=n=>n.raw||mp4box(n.t,...n.kids.map(mp4ser));
+const mp4find=(ns,t)=>ns&&ns.find(n=>n.t===t);
+function mp4setDur(n,off32,off64,v){ // escribe la duración en mvhd/tkhd/mdhd (versión 0 o 1)
+  const a=n.raw.slice();n.raw=a;
+  if(a[8]===1)put64(a,8+off64,v);else put32(a,8+off32,Math.min(v,4294967295));
+}
+async function fixMp4(blob){
+  // 1) recorrer las cajas de primer nivel
+  let o=0,moov=null,ftypEnd=0;const frags=[];
+  while(o+8<=blob.size){
+    const h=await u8read(blob,o,16);let sz=u32(h,0),hl=8;const t=s4(h,4);
+    if(sz===1){sz=u64(h,8);hl=16}else if(sz===0)sz=blob.size-o;
+    if(sz<hl)break;
+    if(o+sz>blob.size){if(t==='mdat'){frags.push({t,o,sz:blob.size-o,hl})}break} // final cortado
+    if(t==='moov')moov=await u8read(blob,o,sz);
+    else if(t==='moof')frags.push({t,o,sz,hl,a:await u8read(blob,o,sz)});
+    else if(t==='mdat')frags.push({t,o,sz,hl});
+    else if(t==='ftyp')ftypEnd=o+sz;
+    o+=sz;
+  }
+  if(!moov||!frags.some(f=>f.t==='moof'))return null; // no es fragmentado: nada que hacer
+  const tree=mp4tree(moov,8,moov.length), mv=mp4find(tree,'mvex');
+  const trex={};
+  if(mv)for(const n of mv.kids)if(n.t==='trex'){const a=n.raw;trex[u32(a,12)]={dsdi:u32(a,16),dur:u32(a,20),size:u32(a,24),flags:u32(a,28)}}
+  const tracks={};
+  for(const tk of tree.filter(n=>n.t==='trak')){
+    const tkhd=mp4find(tk.kids,'tkhd').raw, id=u32(tkhd,tkhd[8]===1?28:20);
+    const mdia=mp4find(tk.kids,'mdia'), mdhd=mp4find(mdia.kids,'mdhd').raw;
+    const ts=u32(mdhd,mdhd[8]===1?28:20), hdlr=s4(mp4find(mdia.kids,'hdlr').raw,16);
+    tracks[id]={tk,mdia,ts,vid:hdlr==='vide',dur:[],size:[],sync:[],cto:[],chunks:[],t:0,t0:null,d0:trex[id]||{dur:0,size:0,flags:0}};
+  }
+  // 2) leer las muestras de cada fragmento
+  const dataStart=frags[0].o, fileEnd=frags.length?frags[frags.length-1].o+frags[frags.length-1].sz:dataStart;
+  for(const f of frags){if(f.t!=='moof')continue;
+    const a=f.a;let p=f.hl,prevEnd=f.o;
+    while(p+8<=a.length){const sz=u32(a,p),t=s4(a,p+4);
+      if(t==='traf'){let q=p+8,tr=null,base=f.o,dflt={};
+        while(q+8<p+sz){const bs=u32(a,q),bt=s4(a,q+4),fl=u32(a,q+8)&0xffffff,v=a[q+8];let r=q+12;
+          if(bt==='tfhd'){tr=tracks[u32(a,r)];r+=4;dflt={...tr.d0};
+            if(fl&1){base=u64(a,r);r+=8}else base=(fl&0x20000)?f.o:prevEnd;
+            if(fl&2)r+=4;if(fl&8){dflt.dur=u32(a,r);r+=4}if(fl&0x10){dflt.size=u32(a,r);r+=4}if(fl&0x20){dflt.flags=u32(a,r);r+=4}}
+          else if(bt==='tfdt'&&tr){const bmdt=v===1?u64(a,r):u32(a,r);
+            if(tr.t0===null){tr.t0=bmdt;tr.t=bmdt}
+            else if(bmdt>tr.t&&tr.dur.length)tr.dur[tr.dur.length-1]+=bmdt-tr.t; // hueco: alarga la última muestra
+            tr.t=Math.max(tr.t,bmdt)}
+          else if(bt==='trun'&&tr){const n=u32(a,r);r+=4;let off=prevEnd;
+            if(fl&1){off=base+i32(a,r);r+=4}
+            let ff=null;if(fl&4){ff=u32(a,r);r+=4}
+            const start=off;let nOk=0;
+            for(let i=0;i<n;i++){
+              const d=fl&0x100?u32(a,(r+=4)-4):dflt.dur, s=fl&0x200?u32(a,(r+=4)-4):dflt.size;
+              let sf=fl&0x400?u32(a,(r+=4)-4):dflt.flags;if(i===0&&ff!==null)sf=ff;
+              const c=fl&0x800?(v===1?i32(a,(r+=4)-4):u32(a,(r+=4)-4)):0;
+              if(off+s>fileEnd)break; // muestra cortada al final
+              tr.dur.push(d);tr.size.push(s);tr.sync.push(!(sf&0x10000));tr.cto.push(c);tr.t+=d;off+=s;nOk++;
+            }
+            if(nOk)tr.chunks.push({off:start,n:nOk});
+            prevEnd=off;}
+          if(bs<8)break;q+=bs}
+      }
+      if(sz<8)break;p+=sz}
+  }
+  // 3) nuevo moov con las tablas completas
+  const mvhd=mp4find(tree,'mvhd'), mts=u32(mvhd.raw,mvhd.raw[8]===1?28:20);
+  const hdrGuess=moov.length+Object.values(tracks).reduce((s,t)=>s+t.size.length*12+t.chunks.length*20,0)+4096;
+  const big=blob.size-dataStart+hdrGuess>4294000000;
+  const ftyp=mp4box('ftyp',new TextEncoder().encode('isom'),new Uint8Array([0,0,2,0]),new TextEncoder().encode('isomiso2avc1mp41'));
+  const build=shift=>{
+    let movDur=0;
+    for(const id in tracks){const T=tracks[id],N=T.size.length;
+      const mdDur=T.dur.reduce((s,d)=>s+d,0), lead=Math.round((T.t0||0)*mts/T.ts), tkDur=Math.round(mdDur*mts/T.ts)+lead;
+      movDur=Math.max(movDur,tkDur);
+      // stts
+      const stts=[];for(const d of T.dur){const l=stts[stts.length-1];if(l&&l[1]===d)l[0]++;else stts.push([1,d])}
+      const sttsB=new Uint8Array(4+stts.length*8);put32(sttsB,0,stts.length);stts.forEach((e,i)=>{put32(sttsB,4+i*8,e[0]);put32(sttsB,8+i*8,e[1])});
+      const stszB=new Uint8Array(8+N*4);put32(stszB,4,N);T.size.forEach((s,i)=>put32(stszB,8+i*4,s));
+      const stsc=[];T.chunks.forEach((c,i)=>{const l=stsc[stsc.length-1];if(!l||l[1]!==c.n)stsc.push([i+1,c.n])});
+      const stscB=new Uint8Array(4+stsc.length*12);put32(stscB,0,stsc.length);stsc.forEach((e,i)=>{put32(stscB,4+i*12,e[0]);put32(stscB,8+i*12,e[1]);put32(stscB,12+i*12,1)});
+      const cw=big?8:4,stcoB=new Uint8Array(4+T.chunks.length*cw);put32(stcoB,0,T.chunks.length);
+      T.chunks.forEach((c,i)=>{const no=c.off-dataStart+shift;big?put64(stcoB,4+i*8,no):put32(stcoB,4+i*4,no)});
+      const boxes=[];
+      const stbl=mp4find(mp4find(T.mdia.kids,'minf').kids,'stbl');
+      boxes.push(mp4find(stbl.kids,'stsd').raw,mp4full('stts',0,0,sttsB));
+      if(T.cto.some(c=>c)){const neg=T.cto.some(c=>c<0),ct=[];for(const c of T.cto){const l=ct[ct.length-1];if(l&&l[1]===c)l[0]++;else ct.push([1,c])}
+        const b=new Uint8Array(4+ct.length*8);put32(b,0,ct.length);ct.forEach((e,i)=>{put32(b,4+i*8,e[0]);put32(b,8+i*8,e[1]>>>0)});boxes.push(mp4full('ctts',neg?1:0,0,b))}
+      if(T.vid&&T.sync.some(s=>!s)){const ks=[];T.sync.forEach((s,i)=>s&&ks.push(i+1));const b=new Uint8Array(4+ks.length*4);put32(b,0,ks.length);ks.forEach((k,i)=>put32(b,4+i*4,k));boxes.push(mp4full('stss',0,0,b))}
+      boxes.push(mp4full('stsc',0,0,stscB),mp4full('stsz',0,0,stszB),mp4full(big?'co64':'stco',0,0,stcoB));
+      stbl.raw=mp4box('stbl',...boxes);
+      mp4setDur(mp4find(T.mdia.kids,'mdhd'),16,24,mdDur);
+      mp4setDur(mp4find(T.tk.kids,'tkhd'),20,28,tkDur);
+      T.tk.kids=T.tk.kids.filter(n=>n.t!=='edts');
+      if(lead>0){const e=new Uint8Array(28);put32(e,0,2);put32(e,4,lead);put32(e,8,0xffffffff);put32(e,12,0x10000);put32(e,16,Math.round(mdDur*mts/T.ts));put32(e,20,0);put32(e,24,0x10000);
+        T.tk.kids.splice(1,0,{t:'edts',raw:mp4box('edts',mp4full('elst',0,0,e))})}
+    }
+    mp4setDur(mvhd,16,24,movDur);
+    return mp4box('moov',...tree.filter(n=>n.t!=='mvex').map(mp4ser));
+  };
+  let nm=build(0);nm=build(ftyp.length+nm.length); // el tamaño no cambia entre pasadas
+  // 4) archivo nuevo: ftyp + moov + fragmentos originales (las cajas moof pasan a 'free')
+  const parts=[ftyp,nm];let run=dataStart;
+  for(const f of frags)if(f.t==='moof'){if(f.hl!==8)return null;parts.push(blob.slice(run,f.o));const fr=f.a.slice(0,8);fr.set([102,114,101,101],4);parts.push(fr);run=f.o+8}
+  parts.push(blob.slice(run,fileEnd));
+  return new Blob(parts,{type:'video/mp4'});
+}
+
+/* --- WebM: duración + índice (Cues) --- */
+class EbmlReader{
+  constructor(b){this.b=b;this.ws=0;this.w=new Uint8Array(0)}
+  async at(p,n){if(p<this.ws||p+n>this.ws+this.w.length){this.ws=p;this.w=await u8read(this.b,p,Math.max(n,1<<20))}return this.w.subarray(p-this.ws,p-this.ws+n)}
+  async el(p){ // {id, size (null=desconocido), hl}
+    const a=await this.at(p,12);if(!a.length)return null;
+    let l=1;while(l<=4&&!(a[0]&(0x80>>(l-1))))l++;if(l>4)throw new Error('webm: id roto');
+    let id=0;for(let i=0;i<l;i++)id=id*256+a[i];
+    const s0=a[l];let m=1;while(m<=8&&!(s0&(0x80>>(m-1))))m++;if(m>8)throw new Error('webm: tamaño roto');
+    let sz=s0&(0xff>>m),all1=sz===(0xff>>m);for(let i=1;i<m;i++){sz=sz*256+a[l+i];if(a[l+i]!==255)all1=false}
+    return {id,size:all1?null:sz,hl:l+m};
+  }
+}
+function ebId(id){const a=[];while(id>0){a.unshift(id&255);id=Math.floor(id/256)}return a}
+function ebSize8(n){const a=new Uint8Array(8);a[0]=1;let v=n;for(let i=7;i>=1;i--){a[i]=v%256;v=Math.floor(v/256)}return a}
+function ebEl(id,data){let n=data.length,sz;if(n<127)sz=[0x80|n];else if(n<16383)sz=[0x40|n>>8,n&255];else sz=[...ebSize8(n)];return cat([new Uint8Array(ebId(id)),new Uint8Array(sz),data])}
+function ebUint(id,v,len){const a=new Uint8Array(len||8);for(let i=a.length-1;i>=0;i--){a[i]=v%256;v=Math.floor(v/256)}if(!len){let k=0;while(k<7&&a[k]===0)k++;return ebEl(id,a.subarray(k))}return ebEl(id,a)}
+async function fixWebm(blob){
+  const R=new EbmlReader(blob);
+  const head=await R.el(0);if(!head||head.id!==0x1A45DFA3)return null;
+  const ebmlEnd=head.hl+head.size, seg=await R.el(ebmlEnd);if(!seg||seg.id!==0x18538067)return null;
+  const segData=ebmlEnd+seg.hl, segEnd=seg.size===null?blob.size:Math.min(blob.size,segData+seg.size);
+  const LEVEL1=new Set([0x114D9B74,0x1549A966,0x1654AE6B,0x1F43B675,0x1C53BB6B,0x1941A469,0x1043A770,0x1254C367,0xEC]);
+  let info=null,tracks=null,tcs=1e6,vtrack=0;const keep=[],clusters=[];let maxTs=0,lastV=0,prevV=0;
+  let p=segData;
+  while(p<segEnd){
+    const e=await R.el(p);if(!e)break;
+    if(e.id===0x1F43B675){ // Cluster (puede tener tamaño desconocido)
+      const c={o:p,hl:e.hl,tc:0,key:null};let q=p+e.hl;const end=e.size===null?segEnd:Math.min(segEnd,q+e.size);
+      while(q<end){const k=await R.el(q);if(!k)break;
+        if(e.size===null&&LEVEL1.has(k.id))break;
+        if(k.size===null||q+k.hl+k.size>end){q=end;break}
+        const d=q+k.hl;
+        if(k.id===0xE7){const a=await R.at(d,k.size);c.tc=0;for(const x of a)c.tc=c.tc*256+x}
+        else if(k.id===0xA3||k.id===0xA0){
+          let bp=d,bl=k.size;
+          let ref=false; // en BlockGroup, un ReferenceBlock indica que no es fotograma clave
+          if(k.id===0xA0){let r=d;bp=-1;while(r<d+k.size){const g=await R.el(r);if(g.id===0xA1){bp=r+g.hl;bl=g.size}else if(g.id===0xFB)ref=true;r+=g.hl+g.size}}
+          if(bp>=0){const a=await R.at(bp,Math.min(bl,12));let m=1;while(m<=8&&!(a[0]&(0x80>>(m-1))))m++;
+            let tn=a[0]&(0xff>>m);for(let i=1;i<m;i++)tn=tn*256+a[i];
+            const rel=(a[m]<<8|a[m+1])<<16>>16, ts=c.tc+rel;maxTs=Math.max(maxTs,ts);
+            if(tn===vtrack){if(ts>lastV){prevV=lastV;lastV=ts}if(c.key===null&&(k.id===0xA3?a[m+2]&0x80:!ref))c.key=ts}}
+        }
+        q=d+k.size}
+      c.end=q;clusters.push(c);p=q;continue;
+    }
+    if(e.size===null)return null;
+    const all=await u8read(blob,p,e.hl+e.size);
+    if(e.id===0x1549A966){info=all;let r=e.hl;while(r<all.length){const k=await new EbmlReader(new Blob([all])).el(r);if(k.id===0x2AD7B1){tcs=0;for(const x of all.subarray(r+k.hl,r+k.hl+k.size))tcs=tcs*256+x}r+=k.hl+k.size}}
+    else if(e.id===0x1654AE6B){tracks=all;
+      const TR=new EbmlReader(new Blob([all]));let r=e.hl;
+      while(r<all.length){const te=await TR.el(r);if(te.id===0xAE){let s=r+te.hl,num=0,typ=0;
+          while(s<r+te.hl+te.size){const k=await TR.el(s);const v=all.subarray(s+k.hl,s+k.hl+k.size);
+            if(k.id===0xD7)num=v.reduce((x,y)=>x*256+y,0);if(k.id===0x83)typ=v.reduce((x,y)=>x*256+y,0);s+=k.hl+k.size}
+          if(typ===1&&!vtrack)vtrack=num}
+        r+=te.hl+te.size}}
+    else if(e.id===0x1254C367||e.id===0x1043A770||e.id===0x1941A469)keep.push(all); // Tags, Chapters, Attachments
+    p+=e.hl+e.size;
+  }
+  if(!info||!tracks||!clusters.length)return null;
+  // Info nuevo con Duration
+  const IR=new EbmlReader(new Blob([info])),ih=await IR.el(0),ikids=[];let r=ih.hl;
+  while(r<info.length){const k=await IR.el(r);if(k.id!==0x4489)ikids.push(info.subarray(r,r+k.hl+k.size));r+=k.hl+k.size}
+  const step=lastV-prevV>0&&lastV-prevV<1000?lastV-prevV:0;
+  const durB=new Uint8Array(8);new DataView(durB.buffer).setFloat64(0,(maxTs+step)*1e6/tcs*(tcs/1e6));
+  const newInfo=ebEl(0x1549A966,cat([...ikids,ebEl(0x4489,durB)]));
+  // SeekHead de tamaño fijo (posiciones en 8 bytes)
+  const seekHead=pos=>ebEl(0x114D9B74,cat(pos.map(([id,ps])=>ebEl(0x4DBB,cat([ebEl(0x53AB,new Uint8Array(ebId(id))),ebUint(0x53AC,ps,8)])))));
+  const shLen=seekHead([[0x1549A966,0],[0x1654AE6B,0],[0x1C53BB6B,0]]).length;
+  let pos=shLen+newInfo.length+tracks.length;for(const k of keep)pos+=k.length;
+  const parts=[],cues=[];
+  for(const c of clusters){
+    const body=c.end-c.o-c.hl, hdr=cat([new Uint8Array([0x1F,0x43,0xB6,0x75]),ebSize8(body)]);
+    if(c.key!==null||!vtrack)cues.push(ebEl(0xBB,cat([ebUint(0xB3,c.key!==null?c.key:c.tc),ebEl(0xB7,cat([ebUint(0xF7,vtrack||1),ebUint(0xF1,pos)]))])));
+    parts.push(hdr,blob.slice(c.o+c.hl,c.end));pos+=hdr.length+body;
+  }
+  const cuesB=ebEl(0x1C53BB6B,cat(cues)), sh=seekHead([[0x1549A966,shLen],[0x1654AE6B,shLen+newInfo.length],[0x1C53BB6B,pos]]);
+  const segSize=pos+cuesB.length;
+  return new Blob([blob.slice(0,ebmlEnd),new Uint8Array([0x18,0x53,0x80,0x67]),ebSize8(segSize),sh,newInfo,tracks,...keep,...parts,cuesB],{type:'video/webm'});
+}
 const recMs=()=>(cam.paused?cam.pauseAt:Date.now())-cam.t0-cam.pausedMs;
 function pickMime(){
   if(!window.MediaRecorder)return null;
@@ -551,15 +771,18 @@ async function startRec2(fromClick,startPaused){
   rec.onstop=async()=>{
     const type=(rec.mimeType||mime||'video/webm').split(';')[0];
     const dur=recMs(), ext=type.includes('mp4')?'mp4':'webm';
-    const blob=new Blob(cam.chunks,{type});cam.chunks=[];
+    const raw=new Blob(cam.chunks,{type});cam.chunks=[];
     cam.rec=null;cam.paused=false;cs.getVideoTracks().forEach(t=>t.stop());
-    if(blob.size){
+    recBtnUI();
+    // Con «Un vídeo por set», el siguiente set empieza a grabarse ya, mientras se prepara este.
+    if(cam.restart){const wasP=cam.wasPaused;cam.restart=false;if(cam.open&&!S.done)startRec(false,wasP)}
+    if(raw.size){
+      const blob=await fixVideo(raw,type);
       const c={blob,base:nm0.base,folder:nm0.folder,ext,label,dur,size:blob.size,type};
       cam.clips.push(c);renderClips();
       if(cam.dir&&await dirOK(false))await saveToFolder(c);
     }
     renderClips();recBtnUI();
-    if(cam.restart){const wasP=cam.wasPaused;cam.restart=false;if(cam.open&&!S.done)startRec(false,wasP)}
   };
   rec.start(1000);cam.rec=rec;
   if(startPaused){try{rec.pause();cam.paused=true;cam.pauseAt=Date.now()}catch(e){}}
