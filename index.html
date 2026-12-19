@@ -651,9 +651,15 @@ function btPress(e){
   if(typeof MediaRecorder.prototype.pause==='function'){$('pauseBtn').click();toast(cam.paused?'Mando: pausa':'Mando: sigue grabando')}
   else{cam.restart=false;stopRec();toast('Mando: grabación parada')}
 }
-const btActive=e=>cam.open&&$('camBT').value!=='off'&&isBT(e)&&!e.target.closest('input,select,textarea');
+// Solo se ignora el mando si se está escribiendo texto. Antes también se ignoraba con el foco en
+// el desplegable de calidad o la casilla «Un vídeo por set», y tras tocarlos el mando dejaba de ir.
+const typing=e=>!!(e.target&&e.target.closest&&e.target.closest('textarea,input:not([type=checkbox]):not([type=range]):not([type=color])'));
+const btActive=e=>cam.open&&$('camBT').value!=='off'&&isBT(e)&&!typing(e);
 window.addEventListener('keydown',e=>{
+  // Diagnóstico: si llega una tecla que no reconocemos, se enseña para poder añadirla.
+  if(cam.open&&$('camBT').value!=='off'&&!isBT(e)&&!typing(e)&&!e.repeat)toast(`Tecla recibida: ${e.key||'?'} (${e.keyCode}) · no reconocida`);
   if(!btActive(e))return;
+  if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();
   e.preventDefault();e.stopPropagation(); // que Intro no pulse el botón que tenga el foco ni cambie el volumen
   if(!e.repeat)btPress(e);
 },true);
