@@ -250,6 +250,9 @@ const fresh=(best=5,names=['Local','Visitante'],colors=['#1f4fd8','#f5b800'])=>(
 let S=fresh(), past=[], firstRun=true;
 try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.S){S=d.S;past=d.past||[];firstRun=false}}catch(e){}
 if(!S.colors)S.colors=['#1f4fd8','#f5b800'];
+// Formato siempre al mejor de 3 o de 5: un valor raro guardado hacía que el partido acabara tras el primer set.
+const okBest=b=>b===3||b===5;
+if(!okBest(S.best)){S.best=5;S.done=S.sets.filter(s=>s[0]>s[1]).length>=3||S.sets.filter(s=>s[1]>s[0]).length>=3}
 if(!S.date)S.date=today();
 const PAL=['#d7263d','#f46036','#f5b800','#2e9e4f','#0f7b6c','#1f4fd8','#0b1a3a','#6a3cbc','#111111','#f2f2f2'];
 const PALN={'#d7263d':'Rojo','#f46036':'Naranja','#f5b800':'Amarillo','#2e9e4f':'Verde','#0f7b6c':'Turquesa','#1f4fd8':'Azul','#0b1a3a':'Marino','#6a3cbc':'Morado','#111111':'Negro','#f2f2f2':'Blanco'};
@@ -355,7 +358,7 @@ let pick=S.best, tc=[...S.colors];
 const mark=()=>document.querySelectorAll('.fmt').forEach(b=>b.classList.toggle('sel',+b.dataset.best===pick));
 const drawMini=()=>document.querySelectorAll('.mini').forEach(m=>{const t=+m.dataset.t;m.innerHTML=PAL.map(p=>`<button type="button" data-c="${p}" class="${p===tc[t]?'sel':''}" style="background:${p}" aria-label="${PALN[p]}"></button>`).join('')});
 function openNew(first){
-  pick=S.best;tc=[...S.colors];
+  pick=okBest(S.best)?S.best:5;tc=[...S.colors];
   $('n0').value=S.names[0];$('n1').value=S.names[1];
   $('mNewT').textContent=first?'Empezar partido':'Nuevo partido';
   $('mNewP').textContent=first?'Pon los equipos y elige el formato.':'Pon los equipos y elige el formato. Se borra el marcador actual.';
@@ -368,6 +371,7 @@ $('new').onclick=()=>openNew(false);
 document.querySelectorAll('.fmt').forEach(b=>b.onclick=()=>{pick=+b.dataset.best;mark()});
 $('cancel').onclick=()=>$('mNew').classList.remove('show');
 $('ok').onclick=()=>{
+  if(!okBest(pick))pick=5;
   const nm=[$('n0').value.trim()||'Local',$('n1').value.trim()||'Visitante'];
   S=fresh(pick,nm,tc);past=[];cam.setsAt=0;save();$('mNew').classList.remove('show');render();
 };
