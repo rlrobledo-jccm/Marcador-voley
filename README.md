@@ -18,6 +18,7 @@ Marcador sencillo para llevar el tanteo de un partido de voleibol desde el móvi
   - **Zoom** pellizcando la imagen con dos dedos o con la barra (doble toque para volver a 1×). Usa el zoom de la cámara si el móvil lo permite; si no, zoom digital.
   - Opción **Un vídeo por set**: corta el vídeo al acabar cada set para que los archivos sean más manejables.
   - **Carpeta automática** (Android con Chrome y ordenador): pulsa **Elegir carpeta** una vez (o directamente **Guardar**, que la pide si falta) y cada vídeo se guarda solo en una subcarpeta con la fecha y las iniciales de los equipos, por ejemplo `2026-11-28 CVG vs CVM/2026-11-28_CVG-CVM_set1.mp4`. En iPhone no es posible; los archivos se guardan con **Guardar** y llevan el mismo nombre.
+  - Al parar, la app completa la cabecera del vídeo con su duración e índice. Chrome no lo hace por sí solo y, sin esto, Google Fotos y otros reproductores muestran unos pocos segundos y no dejan avanzar ni unir los vídeos.
   - **Guardar** abre el menú de compartir del móvil (en iPhone, «Guardar vídeo» lo manda a Fotos).
 - Guarda el partido en el móvil: si cierras la página, sigue donde estaba.
 - Funciona sin conexión una vez abierta (útil en pabellones sin cobertura).
