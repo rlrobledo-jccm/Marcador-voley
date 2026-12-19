@@ -61,7 +61,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .btn:focus-visible,.minus:focus-visible{outline:3px solid #ff5a36;outline-offset:2px}
 .fs{min-height:40px;padding:0 10px;display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
 .btn:disabled{opacity:.4}
-.modal{position:fixed;inset:0;background:rgba(5,10,25,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+.modal{position:fixed;inset:0;background:rgba(5,10,25,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
 .modal.show{display:flex}
 .box{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;width:min(420px,100%);text-align:center}
 .box h2{margin:0 0 6px;font:800 30px/1.05 Archivo;font-stretch:112%;text-wrap:balance}
@@ -79,7 +79,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .mini button{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
 .mini button.sel{outline:3px solid var(--ink);outline-offset:2px}
 .box .btn.sel{outline:3px solid var(--a)}
-.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:31;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
 /* modo marcador: solo la pista */
 .big .top,.big .bar,.big .ctrl,.big .tag{display:none}
@@ -186,6 +186,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
       <button class="btn" id="winUndo">Deshacer último punto</button>
       <button class="btn pri" id="winNew">Nuevo partido</button>
     </div>
+    <button class="btn" id="winClose" style="width:100%">Cerrar</button>
   </div>
 </div>
 
@@ -368,10 +369,11 @@ document.querySelectorAll('.fmt').forEach(b=>b.onclick=()=>{pick=+b.dataset.best
 $('cancel').onclick=()=>$('mNew').classList.remove('show');
 $('ok').onclick=()=>{
   const nm=[$('n0').value.trim()||'Local',$('n1').value.trim()||'Visitante'];
-  S=fresh(pick,nm,tc);past=[];save();$('mNew').classList.remove('show');render();
+  S=fresh(pick,nm,tc);past=[];cam.setsAt=0;save();$('mNew').classList.remove('show');render();
 };
 $('winNew').onclick=()=>{$('mWin').classList.remove('show');openNew(false)};
 $('winUndo').onclick=undo;
+$('winClose').onclick=()=>$('mWin').classList.remove('show');
 
 let colI=0;
 function drawSw(){const c=S.colors[colI];$('sw').innerHTML=PAL.map(p=>`<button data-c="${p}" class="${p===c?'sel':''}" style="background:${p}" aria-label="${PALN[p]}"></button>`).join('');$('colIn').value=c}
@@ -457,7 +459,7 @@ function drawBug(W,H){
     cx.fillStyle='rgba(255,255,255,.12)';cx.fillRect(sx,yy,sw,rh);
     cx.fillStyle='#fff';cx.textAlign='center';cx.font=`800 ${24*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(won(i)),sx+sw/2,yy+rh/2+1*u);
     cx.fillStyle='#fff';cx.fillRect(sx+sw,yy+(i?0:0),pw,rh);
-    cx.fillStyle='#0b1020';cx.font=`800 ${30*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(S.done?'':S.cur[i]),sx+sw+pw/2,yy+rh/2+2*u);
+    cx.fillStyle='#0b1020';cx.font=`800 ${30*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(S.done?(S.sets.length?S.sets[S.sets.length-1][i]:''):S.cur[i]),sx+sw+pw/2,yy+rh/2+2*u);
   });
   cx.fillStyle='rgba(10,15,30,.25)';cx.fillRect(x+st+12*u+nw+sw,y+hh+rh-0.5*u,pw,1*u);
   cx.restore();
