@@ -866,8 +866,9 @@ $('pauseBtn').onclick=()=>{
 };
 /* Mando Bluetooth de cámara (disparador tipo selfie). Se conecta al móvil como un teclado
    y manda «subir volumen» (botón iOS) o «Intro» (botón Android) al pulsarlo. */
-const BTKEYS=new Set(['AudioVolumeUp','AudioVolumeDown','VolumeUp','VolumeDown','Enter','NumpadEnter',' ','MediaPlayPause','MediaPlay','Camera']);
-const BTCODES=new Set([13,24,25,32,174,175,179,183]);
+const BTKEYS=new Set(['AudioVolumeUp','AudioVolumeDown','VolumeUp','VolumeDown','Enter','NumpadEnter',' ','MediaPlayPause','MediaPlay','Camera','PageDown','PageUp','ArrowRight','ArrowLeft','ArrowDown','ArrowUp','MediaTrackNext','MediaTrackPrevious']);
+// PageDown/PageUp y flechas: lo que mandan los pasadiapositivas Bluetooth, que Chrome sí entrega a la web.
+const BTCODES=new Set([13,24,25,32,33,34,37,38,39,40,174,175,176,177,179,183]);
 const isBT=e=>BTKEYS.has(e.key)||BTCODES.has(e.keyCode);
 try{const v=localStorage.getItem('voley-bt');if(v)$('camBT').value=v}catch(e){}
 $('camBT').onchange=e=>{try{localStorage.setItem('voley-bt',e.target.value)}catch(_){};e.target.blur()};
