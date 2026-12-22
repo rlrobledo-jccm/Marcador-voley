@@ -1,0 +1,45 @@
+# Mide las órdenes por voz con voces sintéticas y ruido, usando las mismas reglas que la app.
+name: Prueba de voz
+
+on:
+  push:
+    paths:
+      - 'tools/voz/**'
+      - 'android/app/src/main/java/es/marcadorvoley/app/VoiceWords.java'
+      - '.github/workflows/voz.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  voz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Preparar
+        run: |
+          tools/voz/modelo.sh
+          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }
+          pip install -q piper-tts numpy
+          mkdir -p /tmp/voces /tmp/lib && cd /tmp/voces
+          python -m piper.download_voices es_ES-davefx-medium es_ES-carlfm-x_low es_ES-sharvard-medium es_MX-ald-medium es_MX-claude-high es_AR-daniela-high
+          cd /tmp/lib
+          for j in com/alphacephei/vosk/0.3.45/vosk-0.3.45.jar net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar org/json/json/20240303/json-20240303.jar; do
+            curl -fsSLO --retry 8 --retry-delay 15 --retry-all-errors "https://repo1.maven.org/maven2/$j"
+          done
+      - name: Generar audio
+        run: python tools/voz/audio.py /tmp/audio /tmp/voces
+      - name: Medir
+        run: |
+          javac -cp '/tmp/lib/*' -d /tmp/cls tools/voz/Prueba.java android/app/src/main/java/es/marcadorvoley/app/VoiceWords.java
+          set -o pipefail
+          java -cp '/tmp/cls:/tmp/lib/*' Prueba android/voz/model-es /tmp/audio 2>&1 | grep -v '^LOG ' | tee /tmp/salida.txt
+          sed -n '/^| Cond/,$p' /tmp/salida.txt >> "$GITHUB_STEP_SUMMARY"

@@ -128,6 +128,9 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .clip small{opacity:.7;font-size:12px;overflow-wrap:anywhere}
 .clip .cbtn{min-height:40px}
 .clip .cbtn.save{background:#fff;color:#000}
+.vnote{font-size:13px;margin:0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.12);text-align:center}
+.vnote.ok{background:#1d6b3a}
+.vnote.bad{background:#a3521a}
 .cnote{font-size:12px;color:rgba(255,255,255,.65);text-align:center;margin:0}
 @media(orientation:landscape) and (max-height:600px){
   #cam{flex-direction:row}
@@ -228,14 +231,24 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
         <option value="n" selected>Normal · 720p · ≈15 MB/min</option>
         <option value="a">Alta · 1080p · ≈34 MB/min</option>
       </select>
-      <label class="chk"><input type="checkbox" id="camSplit" checked> Un vídeo por set</label>
+      <select id="camEnd" aria-label="Qué hace la grabación al acabar el set">
+        <option value="stop">Fin de set: parar</option>
+        <option value="next">Fin de set: seguir en otro vídeo</option>
+        <option value="one">Fin de set: seguir en el mismo vídeo</option>
+      </select>
       <select id="camBT" aria-label="Qué hace el mando Bluetooth">
         <option value="pause">Mando BT: grabar y luego pausa/seguir</option>
         <option value="stop">Mando BT: grabar/parar</option>
         <option value="off">Mando BT: no usar</option>
       </select>
+      <select id="camVoice" aria-label="Control por voz" hidden>
+        <option value="bt">Voz: por el auricular BT</option>
+        <option value="phone">Voz: por el micro del móvil</option>
+        <option value="off">Voz: no usar</option>
+      </select>
     </div>
     <div class="clips" id="clips"></div>
+    <p class="vnote" id="voiceInfo" role="status" hidden></p>
     <p class="cnote" id="cnote">Graba con el móvil en horizontal. Mantén la app abierta mientras graba.</p>
   </div>
 </div>
@@ -405,7 +418,7 @@ $('fUndo').onclick=undo;
 
 /* ===== Vídeo con marcador ===== */
 const Q={c:{h:540,br:1.2e6},n:{h:720,br:2e6},a:{h:1080,br:4.5e6}};
-const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null,paused:false,pausedMs:0,pauseAt:0};
+const cam={stream:null,rec:null,chunks:[],bytes:0,t0:0,facing:'environment',q:'n',clips:[],lock:null,setsAt:0,raf:0,open:false,label:'',restart:false,lastInfo:0,zoom:1,hw:null,dir:null,endAt:0,paused:false,pausedMs:0,pauseAt:0};
 const cv=$('camCanvas'), cx=cv.getContext('2d'), vd=$('camVideo');
 const fmtT=ms=>{const t=Math.floor(ms/1000);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':Math.max(0.1,b/1e6).toFixed(b<1e7?1:0)+' MB';
@@ -449,8 +462,9 @@ function drawBug(W,H){
   // cabecera
   rr(x,y,w,hh,[8*u,8*u,0,0]);cx.fillStyle='rgba(10,15,30,.88)';cx.fill();
   cx.fillStyle='rgba(255,255,255,.85)';cx.font=`700 ${15*u}px Archivo, system-ui, sans-serif`;cx.textBaseline='middle';cx.textAlign='left';
-  const n=S.sets.length+(S.done?0:1);
-  cx.fillText(S.done?'FINAL':`SET ${n}${n===S.best?' · DESEMPATE':''}`,x+12*u,y+hh/2+1*u);
+  // Los segundos que se graban tras el último punto enseñan el resultado del set, no el 0-0 del siguiente.
+  const fin=S.done||!!cam.endAt, n=S.sets.length+(fin?0:1);
+  cx.fillText(S.done?'FINAL':cam.endAt?`FIN SET ${n}`:`SET ${n}${n===S.best?' · DESEMPATE':''}`,x+12*u,y+hh/2+1*u);
   cx.textAlign='right';cx.fillText('SETS   PTS',x+w-12*u,y+hh/2+1*u);
   [0,1].forEach(i=>{
     const yy=y+hh+i*rh;
@@ -458,15 +472,29 @@ function drawBug(W,H){
     cx.fillStyle=S.colors[i];cx.fillRect(x,yy,st,rh);
     cx.fillStyle='#fff';cx.textAlign='left';cx.font=`800 ${24*u}px Archivo, system-ui, sans-serif`;
     cx.fillText(nm[i],x+st+12*u,yy+rh/2+1*u);
-    if(S.serve===i&&!S.done){cx.beginPath();cx.arc(x+st+12*u+cx.measureText(nm[i]).width+12*u,yy+rh/2,5*u,0,7);cx.fillStyle='#ffd23f';cx.fill()}
+    if(S.serve===i&&!fin){cx.beginPath();cx.arc(x+st+12*u+cx.measureText(nm[i]).width+12*u,yy+rh/2,5*u,0,7);cx.fillStyle='#ffd23f';cx.fill()}
     const sx=x+st+12*u+nw;
     cx.fillStyle='rgba(255,255,255,.12)';cx.fillRect(sx,yy,sw,rh);
     cx.fillStyle='#fff';cx.textAlign='center';cx.font=`800 ${24*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(won(i)),sx+sw/2,yy+rh/2+1*u);
     cx.fillStyle='#fff';cx.fillRect(sx+sw,yy+(i?0:0),pw,rh);
-    cx.fillStyle='#0b1020';cx.font=`800 ${30*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(S.done?(S.sets.length?S.sets[S.sets.length-1][i]:''):S.cur[i]),sx+sw+pw/2,yy+rh/2+2*u);
+    cx.fillStyle='#0b1020';cx.font=`800 ${30*u}px Archivo, system-ui, sans-serif`;cx.fillText(String(fin?(S.sets.length?S.sets[S.sets.length-1][i]:''):S.cur[i]),sx+sw+pw/2,yy+rh/2+2*u);
   });
   cx.fillStyle='rgba(10,15,30,.25)';cx.fillRect(x+st+12*u+nw+sw,y+hh+rh-0.5*u,pw,1*u);
   cx.restore();
+}
+/* Fin de set. «Parar» espera unos segundos: así el vídeo recoge el final y, si el último punto
+   era un error, Deshacer llega a tiempo de que la grabación siga como si nada. */
+const END_MS=5000;
+function endOfSet(){
+  if(!cam.rec||cam.rec.state==='inactive'){cam.endAt=0;return}
+  if(S.sets.length<cam.setsAt)cam.setsAt=S.sets.length; // se deshizo el final del set anterior
+  const mode=$('camEnd').value;
+  if(mode==='one'||S.sets.length<=cam.setsAt){cam.endAt=0;return}
+  if(mode==='next'){if(!cam.restart){cam.restart=!S.done;cam.wasPaused=cam.paused;stopRec()}return}
+  if(!cam.endAt)cam.endAt=Date.now()+END_MS;
+  if(Date.now()>=cam.endAt||cam.paused||(!S.done&&S.cur[0]+S.cur[1]>0)){
+    cam.endAt=0;cam.restart=false;stopRec();toast('Fin del set: grabación parada');say('Grabación parada');
+  }
 }
 function frame(){
   if(!cam.open)return;
@@ -480,7 +508,7 @@ function frame(){
       drawBug(W,H);
     }
   }
-  if(cam.rec&&$('camSplit').checked&&S.sets.length>cam.setsAt&&!cam.restart){cam.restart=!S.done;cam.wasPaused=cam.paused;stopRec()}
+  endOfSet();
   const now=Date.now();
   if(now-cam.lastInfo>400){cam.lastInfo=now;const ri=$('recInfo');
     if(cam.rec){ri.classList.toggle('on',!cam.paused);ri.classList.toggle('pause',cam.paused);ri.textContent=`${cam.paused?'❚❚ PAUSA':'●'} ${fmtT(recMs())} · ${fmtMB(cam.bytes)}`}
@@ -504,7 +532,7 @@ function names4file(ext){
    del mando llegan a la app, cosa que Chrome no permite a una web. */
 const APP=window.VoleyApp||null;
 const hasDirAPI=!APP&&'showDirectoryPicker' in window;
-function appCam(){if(APP)try{APP.setCam(!!cam.open,!!cam.open&&$('camBT').value!=='off')}catch(e){}}
+function appCam(){if(APP)try{APP.setCam(!!cam.open,!!cam.open&&$('camBT').value!=='off');APP.setVoice(cam.open?$('camVoice').value:'off')}catch(e){}}
 const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
 async function saveToApp(c){
   if(c.saving)return false;c.saving=true;
@@ -790,7 +818,7 @@ async function startRec2(fromClick,startPaused){
   try{rec=new MediaRecorder(cs,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:Q[cam.q].br,audioBitsPerSecond:96000})}
   catch(e){toast('No se pudo empezar a grabar.');return}
   cam.chunks=[];cam.bytes=0;cam.setsAt=S.sets.length;
-  cam.label=$('camSplit').checked?`Set ${S.sets.length+1}`:`Vídeo ${cam.clips.length+1}`;
+  cam.label=$('camEnd').value!=='one'?`Set ${S.sets.length+1}`:`Vídeo ${cam.clips.length+1}`;
   const ext0=(mime||'').includes('mp4')?'mp4':'webm', nm0=names4file(ext0);
   if(fromClick&&cam.dir)await dirOK(true);
   cam.t0=Date.now();cam.paused=false;cam.pausedMs=0;
@@ -905,7 +933,7 @@ function btPress(e){
   else{cam.restart=false;stopRec();toast('Mando: grabación parada')}
 }
 // Solo se ignora el mando si se está escribiendo texto. Antes también se ignoraba con el foco en
-// el desplegable de calidad o la casilla «Un vídeo por set», y tras tocarlos el mando dejaba de ir.
+// el desplegable de calidad o en una casilla, y tras tocarlos el mando dejaba de ir.
 const typing=e=>!!(e.target&&e.target.closest&&e.target.closest('textarea,input:not([type=checkbox]):not([type=range]):not([type=color])'));
 const btActive=e=>cam.open&&$('camBT').value!=='off'&&isBT(e)&&!typing(e);
 window.addEventListener('keydown',e=>{
@@ -930,6 +958,76 @@ window.voleyBack=()=>{
 $('plus0').onclick=()=>point(0);
 $('plus1').onclick=()=>point(1);
 $('camUndo').onclick=undo;
+
+try{const v=localStorage.getItem('voley-fin');if(v&&[...$('camEnd').options].some(o=>o.value===v))$('camEnd').value=v}catch(e){}
+$('camEnd').onchange=e=>{try{localStorage.setItem('voley-fin',e.target.value)}catch(_){};e.target.blur()};
+
+/* ===== Control por voz (solo en la app Android) =====
+   La app escucha por el auricular Bluetooth, reconoce la palabra sin conexión y llama a
+   window.voleyVoice(). Aquí se decide qué hacer. Un punto de más es peor que una orden perdida:
+   ante la duda no se hace nada, y siempre se contesta por el auricular con el tanteo. */
+const POINT_GAP=3000; // dos puntos seguidos en menos de 3 s no son de un partido real
+const voice={pointAt:0,undoAt:0,state:null,route:null};
+function say(t){if(APP&&APP.say)try{APP.say(t)}catch(e){}}
+const scoreTxt=()=>`${S.cur[0]}, ${S.cur[1]}`;
+const answer=(shown,spoken)=>{toast(`Voz: ${shown}`);say(spoken||shown)};
+async function voiceCmd(w){
+  if(!cam.open)return;
+  const now=Date.now(), recNote=!cam.rec?'. Sin grabar':cam.paused?'. En pausa':'';
+  if(w==='local'||w==='visitante'){
+    const i=w==='local'?0:1;
+    if(S.done){answer('partido terminado');return}
+    if(now-voice.pointAt<POINT_GAP){answer('punto ignorado, muy seguido','Ignorado');return}
+    voice.pointAt=now;
+    const sets=S.sets.length;point(i);
+    if(S.sets.length>sets){const l=S.sets[S.sets.length-1];answer(`${S.names[i]} · fin de set ${l[0]}-${l[1]}`,`${S.done?'Fin del partido':'Fin del set'}. ${l[0]}, ${l[1]}`)}
+    else answer(`punto ${S.names[i]} · ${S.cur[0]}-${S.cur[1]}`,scoreTxt()+recNote);
+  }else if(w==='deshacer'){
+    if(now-voice.undoAt<1500)return;
+    if(!past.length){answer('nada que deshacer');return}
+    voice.undoAt=now;voice.pointAt=0;undo();
+    answer(`deshecho · ${S.cur[0]}-${S.cur[1]}`,`Corregido. ${scoreTxt()}`);
+  }else if(w==='graba'){
+    if(cam.rec){if(cam.paused)$('pauseBtn').click();answer('grabando');return}
+    if(cam.starting)return;
+    await startRec(false);answer(cam.rec?'grabando':'no se pudo grabar');
+  }else if(w==='pausa'){
+    if(!cam.rec){answer('no se está grabando');return}
+    if(!cam.paused)$('pauseBtn').click();
+    answer(cam.paused?'en pausa':'no se pudo pausar');
+  }
+}
+function voiceUI(){
+  const el=$('voiceInfo'), st=voice.state, r=voice.route, bt=$('camVoice').value==='bt';
+  el.hidden=!APP||$('camVoice').value==='off'||!st;if(el.hidden)return;
+  let cls=st.s==='ready'?'ok':st.s==='loading'?'':'bad', t={
+    loading:'Voz: preparando…',
+    ready:`Voz lista por ${bt?'el auricular':'el micro del móvil'}: LOCAL, VISITANTE, DESHACER, GRABA, PAUSA`,
+    nobt:'Voz: no hay auricular Bluetooth con micro conectado',
+    lost:'Voz: sin señal del auricular. Reintentando…',
+    perm:'Voz: falta el permiso de micrófono',
+    error:`Voz: no funciona (${st.msg||'error'})`}[st.s]||'';
+  // Qué micro coge cada cosa lo decide el móvil: si el vídeo se queda sin sonido o con el del auricular, se avisa.
+  if(st.s==='ready'&&r){
+    if(r.videoSilenced){cls='bad';t+=' · OJO: el móvil está dejando el vídeo sin sonido'}
+    else if(bt&&r.video==='bt'){cls='bad';t+=' · OJO: el vídeo coge el sonido del auricular'}
+    else if(bt&&r.video==='phone')t+=' · Sonido del vídeo: micro del móvil';
+  }
+  el.className='vnote '+cls;el.textContent=t;
+}
+window.voleyVoice=m=>{
+  if(m.t==='cmd')voiceCmd(m.w);
+  else if(m.t==='state'){
+    const was=voice.state&&voice.state.s;voice.state=m;
+    if(was==='ready'&&(m.s==='lost'||m.s==='nobt'))toast('Auricular desconectado: la voz no funciona');
+    voiceUI();
+  }else if(m.t==='route'){voice.route=m;voiceUI()}
+};
+if(APP&&APP.setVoice){
+  $('camVoice').hidden=false;
+  try{const v=localStorage.getItem('voley-voz');if(v&&[...$('camVoice').options].some(o=>o.value===v))$('camVoice').value=v}catch(e){}
+  $('camVoice').onchange=e=>{try{localStorage.setItem('voley-voz',e.target.value)}catch(_){};e.target.blur();voice.state=voice.route=null;appCam();voiceUI()};
+}
 $('camSrv').onclick=()=>{snap();S.serve=1-S.serve;save();render()};
 $('camFlip').onclick=async()=>{cam.facing=cam.facing==='environment'?'user':'environment';try{await startStream()}catch(e){toast('No se pudo cambiar de cámara.')}};
 $('camQ').onchange=async()=>{cam.q=$('camQ').value;try{await startStream()}catch(e){toast('No se pudo cambiar la calidad.')}};
