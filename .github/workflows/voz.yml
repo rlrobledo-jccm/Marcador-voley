@@ -15,10 +15,6 @@ permissions:
 jobs:
   voz:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        lista: [app, corta, solo]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -47,10 +43,5 @@ jobs:
         run: |
           javac -cp '/tmp/lib/*' -d /tmp/cls tools/voz/Prueba.java android/app/src/main/java/es/marcadorvoley/app/VoiceWords.java
           set -o pipefail
-          case ${{ matrix.lista }} in
-            app) G=() ;;
-            solo) G=('["local","visitante","deshacer","graba","pausa","grava","deshace","[unk]"]') ;;
-            corta) G=('["local","visitante","deshacer","graba","pausa","grava","deshace","visitantes","legal","normal","vocal","total","vencer","hacer","bastante","aplauso","[unk]"]') ;;
-          esac
-          java -cp '/tmp/cls:/tmp/lib/*' Prueba android/voz/model-es /tmp/audio "${G[@]}" 2>&1 | grep -v '^LOG ' | tee /tmp/salida.txt
+          java -cp '/tmp/cls:/tmp/lib/*' Prueba android/voz/model-es /tmp/audio 2>&1 | grep -v '^LOG ' | tee /tmp/salida.txt
           sed -n '/^| Cond/,$p' /tmp/salida.txt >> "$GITHUB_STEP_SUMMARY"

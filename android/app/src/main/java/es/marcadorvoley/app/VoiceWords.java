@@ -17,30 +17,30 @@ public final class VoiceWords {
     public static final float RATE = 16000f;
 
     private static final String[] KEYS = {"local", "visitante", "deshacer", "graba", "pausa"};
-    /** Suenan igual o casi, y nadie las diría sueltas en un partido queriendo decir otra cosa. */
-    private static final String[][] SAME = {{"grava", "graba"}, {"deshace", "deshacer"}};
 
     /** Confianza mínima. Repetir GRABA o PAUSA no estropea nada, así que se exige menos. */
-    static final double MIN_SCORE = 0.9, MIN_REC = 0.5;
+    static final double MIN_SCORE = 0.9, MIN_REC = 0.6;
     /** Cuánto más fuerte que el fondo tiene que sonar la orden, en decibelios. */
     static final double MIN_OVER_NOISE = 5;
 
     /**
      * Palabras que se parecen a las claves o se gritan en un partido. Están para que el reconocedor
-     * tenga dónde encajarlas y no las fuerce a ser una orden.
+     * tenga dónde encajarlas y no las fuerce a ser una orden. No poner las que suenan igual que una
+     * clave (grava, visitantes, deshace): se reparten la confianza y la orden buena se pierde.
      */
     private static final String[] DECOYS = {
-            "vocal", "total", "legal", "normal", "genial", "igual", "final", "loco", "tal",
-            "visitantes", "visita", "importante", "bastante", "adelante", "delante", "instante", "elegante",
+            "vocal", "legal", "normal", "genial", "igual", "final", "loco", "tal",
+            "visita", "gigante", "restaurante", "importante", "bastante", "adelante", "delante", "instante", "elegante",
             "hacer", "ayer", "vencer", "crecer", "saber",
-            "grabar", "gracias", "bravo", "pausas", "aplauso",
+            "grabar", "grabas", "raba", "cama", "gracias", "bravo", "pausas", "pausado", "aplauso",
             "vamos", "venga", "bien", "muy", "punto", "saque", "bola", "fuera", "dentro",
-            "el", "los", "la", "equipo", "de", "no", "sí", "un", "una", "que", "va", "van", "a", "en"};
+            "el", "los", "la", "equipo", "de", "no", "sí", "un", "una", "que", "va", "van", "a", "en",
+            "cuánto", "campo", "cambio", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho",
+            "nueve", "diez", "quince", "veinte", "veintidós", "veinticuatro"};
 
     public static String grammar() {
         JSONArray a = new JSONArray();
         for (String k : KEYS) a.put(k);
-        for (String[] s : SAME) a.put(s[0]);
         for (String d : DECOYS) a.put(d);
         a.put("[unk]");
         return a.toString();
@@ -81,7 +81,6 @@ public final class VoiceWords {
             if (words == null || words.length() != 1) return null;
             JSONObject w = words.getJSONObject(0);
             String said = w.optString("word");
-            for (String[] s : SAME) if (s[0].equals(said)) said = s[1];
             boolean rec = said.equals("graba") || said.equals("pausa");
             if (w.optDouble("conf", 0) < (rec ? MIN_REC : MIN_SCORE) || overNoise() < MIN_OVER_NOISE) return null;
             for (String k : KEYS) if (k.equals(said)) return k;

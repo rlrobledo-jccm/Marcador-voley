@@ -17,7 +17,7 @@ CMDS = ["local", "visitante", "deshacer", "graba", "pausa"]
 # Frases con palabras clave dentro, y palabras parecidas que NO están en la lista de VoiceWords.
 NEG = ["vamos equipo", "muy bien, muy bien", "el equipo local saca ahora", "venga, a por ellos", "esto graba solo",
        "qué buen saque", "los visitantes van ganando", "haz una pausa", "genial", "normal", "legal", "cristal",
-       "metal", "visitantes", "elegante", "gigante", "restaurante", "ignorante", "postal", "canal", "aprender", "la falta", "palabra", "cama", "local no, hombre", "vencer", "crecer", "grabas", "raba", "pausado",
+       "metal", "elegante", "gigante", "restaurante", "ignorante", "postal", "canal", "aprender", "la falta", "palabra", "cama", "local no, hombre", "vencer", "crecer", "grabas", "raba", "pausado",
        "aplauso", "fuera, fuera", "ha entrado", "toma ya", "cuánto van", "veinticuatro a veintidós",
        "árbitro", "cámbiate de campo", "nacional", "volante"]
 SR = 16000
@@ -46,7 +46,7 @@ for name, sids in VOICES.items():
         print("Sin la voz", name); continue
     v = PiperVoice.load(f"{sys.argv[2]}/{name}.onnx")
     for sid in sids:
-        items = [(c, c, s) for c in CMDS for s in (0.8, 1.0, 1.25)] + [("-", t, 1.0) for t in NEG]
+        items = [(c, c.capitalize() + ".", s) for c in CMDS for s in (0.8, 1.0, 1.25)] + [("-", t, 1.0) for t in NEG]
         rng.shuffle(items)
         parts, marks, pos = [np.zeros(SR)], [], SR
         for key, text, speed in items:

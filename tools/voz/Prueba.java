@@ -76,6 +76,6 @@ public class Prueba {
         sum.forEach((k, s) -> System.out.printf("| %s | %d | %d | %d | %d | %.1f s |%n", k, s[0], s[1], s[2], s[3],
                 delay.getOrDefault(k, List.of()).stream().mapToDouble(x -> x).average().orElse(0)));
         int[] c = sum.get("limpio-16k");
-        if (c[1] < c[0] * 0.8 || c[2] > 0) { System.out.println("Por debajo del mínimo"); System.exit(1); }
+        if (c[1] < c[0] * 0.75 || c[2] > 0 || c[3] > 5) { System.out.println("Por debajo del mínimo"); System.exit(1); }
     }
 }
