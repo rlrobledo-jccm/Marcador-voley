@@ -67,3 +67,14 @@ jobs:
             --title "App Android v1.${{ github.run_number }}" \
             --notes "Descarga **marcador-voley.apk** desde el móvil e instálalo. Generado a partir de ${GITHUB_SHA::7}." \
             --latest
+
+      # Lanzado a mano desde otra rama (Actions → App Android → Run workflow): versión de prueba,
+      # descargable desde el móvil sin pasar por el zip y sin sustituir a la última versión buena.
+      - name: Publicar versión de prueba
+        if: github.ref != 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "prueba-${{ github.run_number }}" marcador-voley.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Versión de prueba v1.${{ github.run_number }}" \
+            --notes "Para probar antes de publicar. Sin comprobar en un móvil real. Descarga **marcador-voley.apk** desde el móvil e instálalo encima."
