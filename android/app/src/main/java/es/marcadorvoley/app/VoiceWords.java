@@ -21,7 +21,7 @@ public final class VoiceWords {
     /** Confianza mínima. Repetir GRABA o PAUSA no estropea nada, así que se exige menos. */
     static final double MIN_SCORE = 0.9, MIN_REC = 0.6;
     /** Cuánto más fuerte que el fondo tiene que sonar la orden, en decibelios. */
-    static final double MIN_OVER_NOISE = 5;
+    static final double MIN_OVER_NOISE = 7;
 
     /**
      * Palabras que se parecen a las claves o se gritan en un partido. Están para que el reconocedor

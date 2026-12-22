@@ -65,6 +65,8 @@ final class VoiceControl {
     private volatile boolean headsetLive = false;
     private volatile long muteUntil = 0;
     private volatile int voiceSession = 0;
+    private volatile String saying = "";
+    private int sayCount = 0;
 
     private final AudioManager.AudioRecordingCallback recCb = new AudioManager.AudioRecordingCallback() {
         @Override
@@ -107,22 +109,26 @@ final class VoiceControl {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
-                @Override public void onDone(String id) { unmute(); }
-                @Override public void onError(String id) { unmute(); }
-                @Override public void onStop(String id, boolean interrupted) { unmute(); }
+                @Override public void onDone(String id) { unmute(id); }
+                @Override public void onError(String id) { unmute(id); }
+                @Override public void onStop(String id, boolean interrupted) { unmute(id); }
             });
             ttsReady = true;
         });
     }
 
-    private void unmute() { muteUntil = SystemClock.elapsedRealtime() + TAIL_MS; }
+    /** Solo cuenta el final de la última frase: si una corta a otra, llega también el aviso de la cortada. */
+    private void unmute(String id) {
+        if (id.equals(saying)) muteUntil = SystemClock.elapsedRealtime() + TAIL_MS;
+    }
 
     /** Habla solo por el auricular: por el altavoz del móvil se colaría en el vídeo. */
     void say(String text) {
         if (!ttsReady || tts == null || !headsetLive) return;
         // Mientras habla no se escucha. El tope evita quedarse sordo si el sistema no avisa del final.
         muteUntil = SystemClock.elapsedRealtime() + 6000;
-        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), "voley") != TextToSpeech.SUCCESS) muteUntil = 0;
+        saying = "voley" + (++sayCount);
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), saying) != TextToSpeech.SUCCESS) muteUntil = 0;
     }
 
     // ---------- Avisos a la web ----------
@@ -151,6 +157,8 @@ final class VoiceControl {
         boolean silenced = false;
         for (AudioRecordingConfiguration c : configs) {
             if (c.getClientAudioSessionId() == mine) continue;
+            // Puede haber otra app escuchando en silencio («Ok Google»): manda la que sí recibe sonido.
+            if (!video.isEmpty() && c.isClientSilenced()) continue;
             AudioDeviceInfo d = c.getAudioDevice();
             video = d == null ? "" : isHeadset(d) ? "bt" : d.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC ? "phone" : "other";
             silenced = c.isClientSilenced();
@@ -252,6 +260,7 @@ final class VoiceControl {
                             state(this, "nobt", "");
                         } else {
                             try { listen(rec); }
+                            catch (RuntimeException e) { state(this, "lost", ""); } // micro ocupado: se reintenta
                             finally { voiceSession = 0; if (bt) closeHeadset(); }
                         }
                         if (run) pause(2000);
