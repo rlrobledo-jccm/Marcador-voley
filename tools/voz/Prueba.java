@@ -2,6 +2,8 @@ import es.marcadorvoley.app.VoiceWords;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +22,7 @@ public class Prueba {
     public static void main(String[] a) throws Exception {
         Map<String, int[]> sum = new TreeMap<>(); // dichas, acertadas, equivocadas, inventadas
         Map<String, List<Double>> delay = new TreeMap<>();
+        String grammar = a.length > 2 ? a[2] : VoiceWords.grammar(); // para comparar listas de palabras
         File[] wavs = new File(a[1]).listFiles((d, n) -> n.endsWith(".wav"));
         Arrays.sort(wavs);
         try (Model model = new Model(a[0])) {
@@ -32,18 +35,23 @@ public class Prueba {
                 for (String l : Files.readAllLines(new File(f.getPath().replace(".wav", ".txt")).toPath()))
                     if (!l.isEmpty()) marks.add(l.split("\t"));
                 for (String[] m : marks) if (!m[2].equals("-")) s[0]++;
-                try (Recognizer r = new Recognizer(model, VoiceWords.RATE, VoiceWords.grammar());
+                try (Recognizer r = new Recognizer(model, VoiceWords.RATE, grammar);
                      FileInputStream in = new FileInputStream(f)) {
                     r.setWords(true);
+                    VoiceWords words = new VoiceWords();
                     in.skipNBytes(44);
                     byte[] b = new byte[3200];
+                    short[] pcm = new short[1600];
                     double t = 0;
                     for (int n; (n = in.readNBytes(b, 0, b.length)) > 0; ) {
                         t += n / 2 / 16000.0;
+                        ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+                        words.hear(pcm, n / 2);
                         if (!r.acceptWaveForm(b, n)) continue;
-                        String json = r.getResult(), cmd = VoiceWords.command(json);
+                        String json = r.getResult(), cmd = words.command(json);
                         String[] hit = null;
                         for (String[] m : marks) if (Double.parseDouble(m[0]) < t) hit = m;
+                        if (json.contains("result")) log.append(String.format("OIDO\t%s\t%s\t%.1f\t%s%n", f.getName(), hit == null ? "-\t" : hit[2] + "\t" + hit[3], words.overNoise(), json.replaceAll("\\s+", " ")));
                         boolean expected = hit != null && !hit[2].equals("-");
                         if (cmd == null) {
                             if (expected) log.append("PERDIDA " + f.getName() + " «" + hit[3] + "» " + json.replaceAll("\\s+", " ")).append('\n');

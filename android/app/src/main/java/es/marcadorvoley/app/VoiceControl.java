@@ -276,6 +276,7 @@ final class VoiceControl {
                 ar.startRecording();
                 voiceSession = ar.getAudioSessionId();
                 rec.reset();
+                VoiceWords words = new VoiceWords();
                 short[] buf = new short[CHUNK];
                 long badSince = SystemClock.elapsedRealtime();
                 boolean wasMuted = false;
@@ -296,8 +297,9 @@ final class VoiceControl {
                     state(this, "ready", "");
                     if (now < muteUntil) { wasMuted = true; continue; }
                     if (wasMuted) { rec.reset(); wasMuted = false; }
+                    words.hear(buf, n);
                     if (!rec.acceptWaveForm(buf, n)) continue;
-                    String cmd = VoiceWords.command(rec.getResult());
+                    String cmd = words.command(rec.getResult());
                     if (cmd != null) main.post(() -> { if (this == worker) send("t", "cmd", "w", cmd); });
                 }
             } finally {

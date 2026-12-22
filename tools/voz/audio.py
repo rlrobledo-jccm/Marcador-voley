@@ -17,7 +17,7 @@ CMDS = ["local", "visitante", "deshacer", "graba", "pausa"]
 # Frases con palabras clave dentro, y palabras parecidas que NO están en la lista de VoiceWords.
 NEG = ["vamos equipo", "muy bien, muy bien", "el equipo local saca ahora", "venga, a por ellos", "esto graba solo",
        "qué buen saque", "los visitantes van ganando", "haz una pausa", "genial", "normal", "legal", "cristal",
-       "metal", "visitantes", "elegante", "gigante", "deshace", "vencer", "crecer", "grabas", "raba", "pausado",
+       "metal", "visitantes", "elegante", "gigante", "restaurante", "ignorante", "postal", "canal", "aprender", "la falta", "palabra", "cama", "local no, hombre", "vencer", "crecer", "grabas", "raba", "pausado",
        "aplauso", "fuera, fuera", "ha entrado", "toma ya", "cuánto van", "veinticuatro a veintidós",
        "árbitro", "cámbiate de campo", "nacional", "volante"]
 SR = 16000
@@ -70,7 +70,7 @@ for name, x, marks in tracks:
     voiced = np.concatenate([x[int(a * SR):int(b * SR)] for a, b, _, _ in marks]).std()
     noise = babble(len(x))
     noise /= noise.std()
-    for snr in (None, 15, 10, 5):
+    for snr in (None, 10, 5):
         y = x if snr is None else x + noise * voiced / 10 ** (snr / 20)
         tag = "limpio" if snr is None else f"ruido{snr:02d}dB"
         save(f"{tag}-16k__{name}", y, marks); save(f"{tag}-08k__{name}", narrow(y), marks)
