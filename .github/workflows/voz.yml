@@ -27,10 +27,12 @@ jobs:
       - name: Preparar
         run: |
           tools/voz/modelo.sh
-          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }
-          pip install -q piper-tts numpy
+          pip install -q piper-tts numpy scipy
           mkdir -p /tmp/voces /tmp/lib && cd /tmp/voces
-          python -m piper.download_voices es_ES-davefx-medium es_ES-carlfm-x_low es_ES-sharvard-medium es_MX-ald-medium es_MX-claude-high es_AR-daniela-high
+          for v in es_ES-davefx-medium es_ES-carlfm-x_low es_ES-sharvard-medium es_MX-ald-medium es_MX-claude-high es_AR-daniela-high; do
+            python -m piper.download_voices "$v" >/dev/null 2>&1 || { rm -f "$v".*; echo "No disponible: $v"; }
+          done
+          [ "$(ls *.onnx | wc -l)" -ge 3 ]
           cd /tmp/lib
           for j in com/alphacephei/vosk/0.3.45/vosk-0.3.45.jar net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar org/json/json/20240303/json-20240303.jar; do
             curl -fsSLO --retry 8 --retry-delay 15 --retry-all-errors "https://repo1.maven.org/maven2/$j"

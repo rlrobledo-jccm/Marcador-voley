@@ -128,7 +128,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
 .clip small{opacity:.7;font-size:12px;overflow-wrap:anywhere}
 .clip .cbtn{min-height:40px}
 .clip .cbtn.save{background:#fff;color:#000}
-.vnote{font-size:13px;margin:0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.12);text-align:center}
+.vnote{font-size:12px;line-height:1.25;margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.12);text-align:center}
 .vnote.ok{background:#1d6b3a}
 .vnote.bad{background:#a3521a}
 .cnote{font-size:12px;color:rgba(255,255,255,.65);text-align:center;margin:0}
@@ -216,6 +216,7 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
     </div>
   </div>
   <div class="camside">
+    <p class="vnote" id="voiceInfo" role="status" hidden></p>
     <div class="camctl">
       <button class="plus" id="plus0"></button>
       <div class="recwrap"><button class="rec" id="recBtn" aria-label="Grabar"><i></i></button><button class="cbtn pz" id="pauseBtn" hidden>❚❚ Pausa</button></div>
@@ -248,7 +249,6 @@ body{margin:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right
       </select>
     </div>
     <div class="clips" id="clips"></div>
-    <p class="vnote" id="voiceInfo" role="status" hidden></p>
     <p class="cnote" id="cnote">Graba con el móvil en horizontal. Mantén la app abierta mientras graba.</p>
   </div>
 </div>
@@ -1002,16 +1002,16 @@ function voiceUI(){
   el.hidden=!APP||$('camVoice').value==='off'||!st;if(el.hidden)return;
   let cls=st.s==='ready'?'ok':st.s==='loading'?'':'bad', t={
     loading:'Voz: preparando…',
-    ready:`Voz lista por ${bt?'el auricular':'el micro del móvil'}: LOCAL, VISITANTE, DESHACER, GRABA, PAUSA`,
-    nobt:'Voz: no hay auricular Bluetooth con micro conectado',
+    ready:`Voz lista (${bt?'auricular':'micro del móvil'})`,
+    nobt:'Voz: conecta el auricular Bluetooth',
     lost:'Voz: sin señal del auricular. Reintentando…',
     perm:'Voz: falta el permiso de micrófono',
     error:`Voz: no funciona (${st.msg||'error'})`}[st.s]||'';
   // Qué micro coge cada cosa lo decide el móvil: si el vídeo se queda sin sonido o con el del auricular, se avisa.
   if(st.s==='ready'&&r){
-    if(r.videoSilenced){cls='bad';t+=' · OJO: el móvil está dejando el vídeo sin sonido'}
-    else if(bt&&r.video==='bt'){cls='bad';t+=' · OJO: el vídeo coge el sonido del auricular'}
-    else if(bt&&r.video==='phone')t+=' · Sonido del vídeo: micro del móvil';
+    if(r.videoSilenced){cls='bad';t+=' · OJO: vídeo sin sonido'}
+    else if(bt&&r.video==='bt'){cls='bad';t+=' · OJO: el vídeo graba el sonido del auricular'}
+    else if(bt&&r.video==='phone')t+=' · Vídeo: micro del móvil';
   }
   el.className='vnote '+cls;el.textContent=t;
 }

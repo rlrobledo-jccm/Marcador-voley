@@ -4,9 +4,10 @@ Cada .wav es una grabación continua (órdenes y frases que no lo son, separadas
 .txt dice en qué segundo empieza y acaba cada cosa y qué orden se espera («-» = ninguna).
 Son voces sintéticas y ruido fabricado: sirve para ajustar y comparar, no sustituye a un pabellón.
 """
-import subprocess, sys, wave
+import sys, wave
 from pathlib import Path
 import numpy as np
+from scipy.signal import butter, resample_poly, sosfilt
 from piper import PiperVoice, SynthesisConfig
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
@@ -20,22 +21,18 @@ NEG = ["vamos equipo", "muy bien, muy bien", "el equipo local saca ahora", "veng
        "aplauso", "fuera, fuera", "ha entrado", "toma ya", "cuánto van", "veinticuatro a veintidós",
        "árbitro", "cámbiate de campo", "nacional", "volante"]
 SR = 16000
+BAND = butter(4, [300, 3400], "bandpass", fs=SR, output="sos")
 rng = np.random.default_rng(1)
 
 def synth(voice, sid, text, speed):
     cfg = SynthesisConfig(speaker_id=sid, length_scale=speed)
     pcm = b"".join(c.audio_int16_bytes for c in voice.synthesize(text, syn_config=cfg))
-    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(voice.config.sample_rate), "-ac", "1", "-i", "-",
-                        "-f", "s16le", "-ar", str(SR), "-"], input=pcm, capture_output=True, check=True)
-    x = np.frombuffer(r.stdout, np.int16).astype(np.float32)
+    x = resample_poly(np.frombuffer(pcm, np.int16).astype(np.float32), SR, voice.config.sample_rate)
     return x / max(1, np.abs(x).max()) * 12000
 
 def narrow(x):
     """Canal de voz de los auriculares antiguos: 8 kHz, banda 300-3400 Hz."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af",
-                        "highpass=f=300,lowpass=f=3400,aresample=8000,aresample=16000", "-f", "s16le", "-"],
-                       input=x.clip(-32767, 32767).astype(np.int16).tobytes(), capture_output=True, check=True)
-    return np.frombuffer(r.stdout, np.int16).astype(np.float32)
+    return resample_poly(resample_poly(sosfilt(BAND, x), 1, 2), 2, 1)[:len(x)]
 
 def save(name, x, marks):
     with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
@@ -45,6 +42,8 @@ def save(name, x, marks):
 
 tracks, chatter = [], []
 for name, sids in VOICES.items():
+    if not Path(f"{sys.argv[2]}/{name}.onnx").exists():
+        print("Sin la voz", name); continue
     v = PiperVoice.load(f"{sys.argv[2]}/{name}.onnx")
     for sid in sids:
         items = [(c, c, s) for c in CMDS for s in (0.8, 1.0, 1.25)] + [("-", t, 1.0) for t in NEG]
