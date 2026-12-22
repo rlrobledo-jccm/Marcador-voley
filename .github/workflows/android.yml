@@ -10,6 +10,7 @@ on:
       - 'manifest.webmanifest'
       - '*.png'
       - 'android/**'
+      - 'tools/voz/modelo.sh'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -28,6 +29,14 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - uses: actions/cache@v4
+        with:
+          path: android/voz
+          key: voz-${{ hashFiles('tools/voz/modelo.sh') }}
+
+      - name: Modelo de voz
+        run: tools/voz/modelo.sh
+
       - name: Compilar APK
         working-directory: android
         env:
@@ -39,6 +48,10 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../marcador-voley.apk
           # Comprobar que la web va dentro del APK.
           unzip -l ../marcador-voley.apk | grep -q 'assets/www/index.html'
+          # Y el modelo de voz con sus librerías.
+          for f in assets/model-es/am/final.mdl lib/arm64-v8a/libvosk.so lib/arm64-v8a/libjnidispatch.so; do
+            unzip -l ../marcador-voley.apk | grep -q "$f" || { echo "Falta $f"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -54,3 +67,14 @@ jobs:
             --title "App Android v1.${{ github.run_number }}" \
             --notes "Descarga **marcador-voley.apk** desde el móvil e instálalo. Generado a partir de ${GITHUB_SHA::7}." \
             --latest
+
+      # Lanzado a mano desde otra rama (Actions → App Android → Run workflow): versión de prueba,
+      # descargable desde el móvil sin pasar por el zip y sin sustituir a la última versión buena.
+      - name: Publicar versión de prueba
+        if: github.ref != 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "prueba-${{ github.run_number }}" marcador-voley.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Versión de prueba v1.${{ github.run_number }}" \
+            --notes "Para probar antes de publicar. Sin comprobar en un móvil real. Descarga **marcador-voley.apk** desde el móvil e instálalo encima."

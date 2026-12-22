@@ -43,6 +43,7 @@ import java.util.Map;
  *  - Los botones de volumen (lo que manda el mando Bluetooth de cámara) se cogen aquí, antes que
  *    el sistema, y se pasan a la web. Chrome no deja hacer esto a una web normal.
  *  - Los vídeos se guardan directamente en la galería, en Películas/Voley/&lt;partido&gt;/.
+ *  - Órdenes por voz por el auricular Bluetooth (VoiceControl).
  *  - Pantalla siempre encendida con la cámara abierta, pantalla completa y permisos de cámara/micro.
  */
 public class MainActivity extends Activity {
@@ -54,6 +55,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private WebViewAssetLoader assets;
     private PermissionRequest pendingWebPerm;
+    private VoiceControl voice;
+    /** Lo que pide la web; con la app en segundo plano la voz se apaga igualmente. */
+    private String voiceMode = "off";
+    private boolean started = false;
 
     /** true cuando la cámara de la app está abierta y el mando no está desactivado. */
     private volatile boolean btActive = false;
@@ -78,6 +83,8 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
 
+        voice = new VoiceControl(this, m ->
+                web.evaluateJavascript("window.voleyVoice&&window.voleyVoice(" + m + ")", null));
         web.addJavascriptInterface(new Bridge(), "VoleyApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -195,7 +202,22 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        voice.setMode(voiceMode);
+    }
+
+    @Override
+    protected void onStop() {
+        started = false;
+        voice.setMode("off");
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (voice != null) voice.destroy();
         if (web != null) web.destroy();
         super.onDestroy();
     }
@@ -216,6 +238,21 @@ public class MainActivity extends Activity {
                 if (open) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
+        }
+
+        /** Micro para las órdenes por voz: «bt», «phone» u «off». Responde en window.voleyVoice(). */
+        @JavascriptInterface
+        public void setVoice(String mode) {
+            runOnUiThread(() -> {
+                voiceMode = mode;
+                if (started) voice.setMode(mode);
+            });
+        }
+
+        /** Dice un texto por el auricular (si no hay auricular, no suena). */
+        @JavascriptInterface
+        public void say(String text) {
+            runOnUiThread(() -> voice.say(text));
         }
 
         /** Crea el vídeo en Películas/Voley/&lt;carpeta&gt;/ y devuelve un id, o "" si falla. */
