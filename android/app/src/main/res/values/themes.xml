@@ -7,4 +7,6 @@
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
     <color name="bg">#0b1020</color>
+    <!-- Fondo del icono; el mismo que usa tools/logo.js. -->
+    <color name="icon_bg">#f5b800</color>
 </resources>
