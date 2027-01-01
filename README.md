@@ -49,7 +49,7 @@ Al abrirla desde el icono se ve a pantalla completa, sin barras del navegador.
 | `index.html` | La aplicación completa (HTML, CSS y JavaScript en un solo archivo) |
 | `manifest.webmanifest` | Permite instalarla como app a pantalla completa |
 | `sw.js` | Guarda la app para usarla sin conexión |
-| `icon-*.png`, `apple-touch-icon.png` | Iconos de la app |
+| `icon-*.png`, `apple-touch-icon.png` | Iconos de la app (se generan con `tools/logo.js`) |
 
 No necesita servidor, base de datos ni instalar nada: son archivos estáticos.
 
